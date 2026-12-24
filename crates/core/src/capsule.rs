@@ -1,6 +1,5 @@
-use std::f64::consts::TAU;
-
 use crate::{
+    math::{cube_root, sin_cos_turn},
     shape::{check_center, check_height, check_radius},
     Shape, ShapeError, Uniform,
 };
@@ -70,8 +69,8 @@ impl Capsule {
 
     /// Returns a point of the cylinder part, at distance `r` from the axis.
     #[inline]
-    fn on_cylinder(&self, r: f64, angle: f64, level: f64) -> [f64; 3] {
-        self.at(r, angle, self.height / 2.0 * level)
+    fn on_cylinder(&self, r: f64, turn: f64, level: f64) -> [f64; 3] {
+        self.at(r, turn, self.height / 2.0 * level)
     }
 
     /// Returns a point of the half balls, at distance `r` from the middle of
@@ -79,15 +78,15 @@ impl Capsule {
     ///
     /// Like for a sphere, the height in the ball is uniform.
     #[inline]
-    fn on_balls(&self, r: f64, angle: f64, level: f64) -> [f64; 3] {
+    fn on_balls(&self, r: f64, turn: f64, level: f64) -> [f64; 3] {
         let ring = (1.0 - level * level).sqrt();
         let end = (self.height / 2.0).copysign(level);
-        self.at(r * ring, angle, end + r * level)
+        self.at(r * ring, turn, end + r * level)
     }
 
     #[inline]
-    fn at(&self, r: f64, angle: f64, z: f64) -> [f64; 3] {
-        let (sin, cos) = angle.sin_cos();
+    fn at(&self, r: f64, turn: f64, z: f64) -> [f64; 3] {
+        let (sin, cos) = sin_cos_turn(turn);
         [
             self.center[0] + r * cos,
             self.center[1] + r * sin,
@@ -103,24 +102,24 @@ impl Shape<3> for Capsule {
     fn interior_point(&self, random: &mut Uniform) -> [f64; 3] {
         let in_cylinder = random.unit() < self.cylinder_volume;
         let share = random.unit();
-        let angle = random.range(0.0, TAU);
+        let turn = random.unit();
         let level = random.range(-1.0, 1.0);
         if in_cylinder {
-            self.on_cylinder(self.radius * share.sqrt(), angle, level)
+            self.on_cylinder(self.radius * share.sqrt(), turn, level)
         } else {
-            self.on_balls(self.radius * share.cbrt(), angle, level)
+            self.on_balls(self.radius * cube_root(share), turn, level)
         }
     }
 
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 3] {
         let on_cylinder = random.unit() < self.cylinder_surface;
-        let angle = random.range(0.0, TAU);
+        let turn = random.unit();
         let level = random.range(-1.0, 1.0);
         if on_cylinder {
-            self.on_cylinder(self.radius, angle, level)
+            self.on_cylinder(self.radius, turn, level)
         } else {
-            self.on_balls(self.radius, angle, level)
+            self.on_balls(self.radius, turn, level)
         }
     }
 }

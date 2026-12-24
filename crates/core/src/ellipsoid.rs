@@ -1,6 +1,5 @@
-use std::f64::consts::TAU;
-
 use crate::{
+    math::{cube_root, sin_cos_turn},
     shape::{check_center, check_radii},
     Shape, ShapeError, Uniform,
 };
@@ -96,12 +95,12 @@ impl Ellipsoid {
     fn candidate(&self, random: &mut Uniform) -> Option<[f64; 3]> {
         let law = random.unit();
         let height = random.range(-1.0, 1.0);
-        let angle = random.range(0.0, TAU);
+        let turn = random.unit();
         let unit = if law < self.law_limits[0] {
-            sphere_point(height, angle)
+            sphere_point(height, turn)
         } else {
             // The height needs a density like its square, so a cube root.
-            let [x, y, z] = sphere_point(height.cbrt(), angle);
+            let [x, y, z] = sphere_point(cube_root(height), turn);
             if law < self.law_limits[1] {
                 [z, x, y]
             } else if law < self.law_limits[2] {
@@ -130,9 +129,9 @@ impl Ellipsoid {
 
 /// Returns the point of the unit sphere at this height and angle.
 #[inline]
-fn sphere_point(height: f64, angle: f64) -> [f64; 3] {
+fn sphere_point(height: f64, turn: f64) -> [f64; 3] {
     let ring = (1.0 - height * height).sqrt();
-    let (sin, cos) = angle.sin_cos();
+    let (sin, cos) = sin_cos_turn(turn);
     [ring * cos, ring * sin, height]
 }
 
@@ -141,8 +140,8 @@ impl Shape<3> for Ellipsoid {
     /// stretched uniform ball stays uniform.
     #[inline]
     fn interior_point(&self, random: &mut Uniform) -> [f64; 3] {
-        let r = random.unit().cbrt();
-        let unit = sphere_point(random.range(-1.0, 1.0), random.range(0.0, TAU));
+        let r = cube_root(random.unit());
+        let unit = sphere_point(random.range(-1.0, 1.0), random.unit());
         self.at(unit.map(|v| r * v))
     }
 

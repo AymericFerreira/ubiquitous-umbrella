@@ -1,6 +1,5 @@
-use std::f64::consts::TAU;
-
 use crate::{
+    math::{cube_root, sin_cos_turn},
     shape::{check_center, check_height, check_radius},
     Shape, ShapeError, Uniform,
 };
@@ -60,8 +59,8 @@ impl Cone {
 
     /// `level` goes from -0.5 at the base to 0.5 at the tip.
     #[inline]
-    fn at(&self, r: f64, angle: f64, level: f64) -> [f64; 3] {
-        let (sin, cos) = angle.sin_cos();
+    fn at(&self, r: f64, turn: f64, level: f64) -> [f64; 3] {
+        let (sin, cos) = sin_cos_turn(turn);
         [
             self.center[0] + r * cos,
             self.center[1] + r * sin,
@@ -76,9 +75,9 @@ impl Shape<3> for Cone {
     /// root. Then each slice is a disk, so r needs a square root.
     #[inline]
     fn interior_point(&self, random: &mut Uniform) -> [f64; 3] {
-        let from_tip = random.unit().cbrt();
+        let from_tip = cube_root(random.unit());
         let r = self.radius * from_tip * random.unit().sqrt();
-        self.at(r, random.range(0.0, TAU), 0.5 - from_tip)
+        self.at(r, random.unit(), 0.5 - from_tip)
     }
 
     /// The area of the side grows like the square of the distance to the tip.
@@ -88,6 +87,6 @@ impl Shape<3> for Cone {
         let on_side = random.unit() < self.side;
         let share = random.unit().sqrt();
         let level = if on_side { 0.5 - share } else { -0.5 };
-        self.at(self.radius * share, random.range(0.0, TAU), level)
+        self.at(self.radius * share, random.unit(), level)
     }
 }

@@ -1,6 +1,5 @@
-use std::f64::consts::TAU;
-
 use crate::{
+    math::sin_cos_turn,
     shape::{check_center, check_height, check_radius},
     Shape, ShapeError, Uniform,
 };
@@ -56,8 +55,8 @@ impl Cylinder {
 
     /// `level` goes from -0.5 at the bottom to 0.5 at the top.
     #[inline]
-    fn at(&self, r: f64, angle: f64, level: f64) -> [f64; 3] {
-        let (sin, cos) = angle.sin_cos();
+    fn at(&self, r: f64, turn: f64, level: f64) -> [f64; 3] {
+        let (sin, cos) = sin_cos_turn(turn);
         [
             self.center[0] + r * cos,
             self.center[1] + r * sin,
@@ -71,19 +70,19 @@ impl Shape<3> for Cylinder {
     #[inline]
     fn interior_point(&self, random: &mut Uniform) -> [f64; 3] {
         let r = self.radius * random.unit().sqrt();
-        self.at(r, random.range(0.0, TAU), random.range(-0.5, 0.5))
+        self.at(r, random.unit(), random.range(-0.5, 0.5))
     }
 
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 3] {
         let on_side = random.unit() < self.side;
-        let angle = random.range(0.0, TAU);
+        let turn = random.unit();
         let level = random.range(-0.5, 0.5);
         let r = self.radius * random.unit().sqrt();
         if on_side {
-            self.at(self.radius, angle, level)
+            self.at(self.radius, turn, level)
         } else {
-            self.at(r, angle, 0.5f64.copysign(level))
+            self.at(r, turn, 0.5f64.copysign(level))
         }
     }
 }

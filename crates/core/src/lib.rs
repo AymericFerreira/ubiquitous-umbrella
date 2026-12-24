@@ -16,6 +16,7 @@ mod cylinder;
 mod disk;
 mod ellipsoid;
 mod flat;
+mod math;
 mod polygon;
 mod random;
 mod rectangle;

@@ -1,6 +1,5 @@
-use std::f64::consts::TAU;
-
 use crate::{
+    math::sin_cos_turn,
     shape::{check_center, check_radius},
     Shape, ShapeError, Uniform,
 };
@@ -60,14 +59,14 @@ impl Torus {
     /// (1 - |out| / major_radius) / 2 inside. No point is thrown away.
     #[inline]
     fn at(&self, r: f64, random: &mut Uniform) -> [f64; 3] {
-        let (sin, cos) = random.range(0.0, TAU).sin_cos();
+        let (sin, cos) = sin_cos_turn(random.unit());
         let mut out = r * cos;
         if random.range(-1.0, 1.0) >= out / self.major_radius {
             out = -out;
         }
         let ring = self.major_radius + out;
         let up = r * sin;
-        let (sin, cos) = random.range(0.0, TAU).sin_cos();
+        let (sin, cos) = sin_cos_turn(random.unit());
         [
             self.center[0] + ring * cos,
             self.center[1] + ring * sin,

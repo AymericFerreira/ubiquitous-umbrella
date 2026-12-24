@@ -1,6 +1,5 @@
-use std::f64::consts::TAU;
-
 use crate::{
+    math::{cube_root, sin_cos_turn},
     shape::{check_center, check_radius},
     Shape, ShapeError, Uniform,
 };
@@ -38,7 +37,7 @@ impl Sphere {
     fn at_distance(&self, r: f64, random: &mut Uniform) -> [f64; 3] {
         let height = random.range(-1.0, 1.0);
         let ring = (1.0 - height * height).sqrt();
-        let (sin, cos) = random.range(0.0, TAU).sin_cos();
+        let (sin, cos) = sin_cos_turn(random.unit());
         [
             self.center[0] + r * ring * cos,
             self.center[1] + r * ring * sin,
@@ -51,7 +50,7 @@ impl Shape<3> for Sphere {
     /// The volume inside radius r grows like r³, so r needs a cube root.
     #[inline]
     fn interior_point(&self, random: &mut Uniform) -> [f64; 3] {
-        let r = self.radius * random.unit().cbrt();
+        let r = self.radius * cube_root(random.unit());
         self.at_distance(r, random)
     }
 

@@ -1,6 +1,5 @@
-use std::f64::consts::TAU;
-
 use crate::{
+    math::sin_cos_turn,
     shape::{check_center, check_radius},
     Shape, ShapeError, Uniform,
 };
@@ -31,8 +30,8 @@ impl Disk {
     }
 
     #[inline]
-    fn at(&self, r: f64, angle: f64) -> [f64; 2] {
-        let (sin, cos) = angle.sin_cos();
+    fn at(&self, r: f64, turn: f64) -> [f64; 2] {
+        let (sin, cos) = sin_cos_turn(turn);
         [self.center[0] + r * cos, self.center[1] + r * sin]
     }
 }
@@ -43,11 +42,11 @@ impl Shape<2> for Disk {
     #[inline]
     fn interior_point(&self, random: &mut Uniform) -> [f64; 2] {
         let r = self.radius * random.unit().sqrt();
-        self.at(r, random.range(0.0, TAU))
+        self.at(r, random.unit())
     }
 
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 2] {
-        self.at(self.radius, random.range(0.0, TAU))
+        self.at(self.radius, random.unit())
     }
 }
