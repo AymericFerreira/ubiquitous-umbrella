@@ -8,7 +8,7 @@ use std::{hint::black_box, time::Instant};
 
 use rayon::prelude::*;
 use ubiquitous_umbrella::{Disk, Sphere};
-use ubiquitous_umbrella_gpu::{Gpu, GpuShape};
+use ubiquitous_umbrella_gpu::{Error, Gpu, GpuShape};
 
 /// Points, and how many times each version runs.
 const SIZES: [(usize, usize); 10] = [
@@ -40,7 +40,38 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let sphere = Sphere::new(1.0, [0.0; 3])?;
     compare(&gpu, "sphere surface", &sphere, true)?;
     compare(&gpu, "sphere interior", &sphere, false)?;
+
+    // Between two requests, a GPU lowers its clocks to save power, and it
+    // needs some work to raise them again. So also measure a GPU that has no
+    // breaks. This comes last, because it would help the versions above.
+    println!(
+        "\nGPU that is kept busy\n{:>11}  disk interior, sphere surface, sphere interior",
+        "points"
+    );
+    for (n, _) in SIZES {
+        let flat = gpu.allocate(n)?;
+        let disk = Disk::new(1.0, [0.0; 2])?;
+        let a = keep_busy(&gpu, |seed| gpu.fill_interior(&disk, &flat, seed))?;
+        let points = gpu.allocate(n)?;
+        let b = keep_busy(&gpu, |seed| gpu.fill_surface(&sphere, &points, seed))?;
+        let c = keep_busy(&gpu, |seed| gpu.fill_interior(&sphere, &points, seed))?;
+        println!("{n:>11}  {a}{b}{c}");
+    }
     Ok(())
+}
+
+/// Runs the same work for 2 seconds and measures the second half.
+fn keep_busy(gpu: &Gpu, fill: impl Fn(u64) -> Result<(), Error>) -> Result<String, Error> {
+    let mut times = Vec::new();
+    let start = Instant::now();
+    while start.elapsed().as_secs() < 2 {
+        let one = Instant::now();
+        fill(times.len() as u64)?;
+        gpu.wait()?;
+        times.push(one.elapsed().as_secs_f64() * 1e3);
+    }
+    times.drain(..times.len() / 2);
+    Ok(summary(times))
 }
 
 const VERSIONS: [&str; 6] = [
@@ -59,8 +90,7 @@ fn compare<const D: usize>(
     surface: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     println!("\n{name}\n{:>11} {:>5}  {}", "points", "load", {
-        let names = VERSIONS.iter().chain(&["GPU, kept busy"]);
-        names.map(|v| format!("{v:<30}")).collect::<String>()
+        VERSIONS.map(|v| format!("{v:<30}")).concat()
     });
     for (n, runs) in SIZES {
         // Memory is ready before the clock starts, on both sides.
@@ -133,22 +163,9 @@ fn compare<const D: usize>(
                 }
             }
         }
-        // Between two requests, a GPU lowers its clocks to save power, and it
-        // needs some work to raise them again. So also measure a GPU that has
-        // no breaks.
-        let mut busy = Vec::new();
-        let start = Instant::now();
-        while start.elapsed().as_secs() < 2 {
-            let one = Instant::now();
-            fill_gpu(busy.len() as u64)?;
-            gpu.wait()?;
-            busy.push(one.elapsed().as_secs_f64() * 1e3);
-        }
-        busy.drain(..busy.len() / 2);
-
         let load = std::fs::read_to_string("/proc/loadavg").unwrap_or_default();
         let load = load.split(' ').next().unwrap_or("?");
-        let cells: String = times.into_iter().chain([busy]).map(summary).collect();
+        let cells: String = times.into_iter().map(summary).collect();
         println!("{n:>11} {load:>5}  {cells}");
     }
     Ok(())
