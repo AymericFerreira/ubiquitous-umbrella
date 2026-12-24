@@ -74,6 +74,31 @@ fn main() -> Result<(), Error> {
             }
         }
     }
+    if wants("zoom") {
+        measure_zoom(&mut renderer)?;
+    }
+    Ok(())
+}
+
+/// The same points take longer when they are spread over more pixels, because
+/// fewer of the counters are in the fast memory of the GPU.
+fn measure_zoom(renderer: &mut Renderer) -> Result<(), Error> {
+    println!("\nSphere surface, 100 million points, by zoom");
+    println!(
+        "{:>6} {:>12} {:<16} {:<16}",
+        "zoom", "pixels", "stored", "live"
+    );
+    for zoom in [0.25, 0.5, 0.62, 1.0, 2.0, 4.0] {
+        let mut cells = Vec::new();
+        for (mode, draw) in [(Mode::Stored, Draw::Compute), (Mode::Live, Draw::Direct)] {
+            let mut scene = sphere(true, mode, draw, 100);
+            scene.camera.zoom = zoom;
+            let time = measure(renderer, scene, None)?;
+            cells.push(format!("{:.2} ({:.2})", time.frame, time.slow));
+        }
+        let pixels = renderer.read_totals()?.iter().filter(|t| **t > 0).count();
+        println!("{zoom:>6} {pixels:>12} {:<16} {:<16}", cells[0], cells[1]);
+    }
     Ok(())
 }
 
