@@ -1,4 +1,4 @@
-use ubiquitous_umbrella::{Cuboid, Disk, Rectangle, Shape, ShapeError, Sphere, Triangle};
+use ubiquitous_umbrella::{Cuboid, Cylinder, Disk, Rectangle, Shape, ShapeError, Sphere, Triangle};
 
 fn sphere() -> Sphere {
     Sphere::new(2.0, [1.0, 2.0, 3.0]).unwrap()
@@ -82,5 +82,13 @@ fn bad_values_are_refused() {
     assert_eq!(
         Triangle::new([[0.0, 0.0], [1.0, 0.0], [0.0, f64::NAN]]),
         Err(ShapeError::InvalidVertex)
+    );
+    assert_eq!(
+        Cylinder::new(0.0, 1.0, [0.0; 3]),
+        Err(ShapeError::InvalidRadius)
+    );
+    assert_eq!(
+        Cylinder::new(1.0, 0.0, [0.0; 3]),
+        Err(ShapeError::InvalidHeight)
     );
 }

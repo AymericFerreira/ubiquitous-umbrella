@@ -5,6 +5,7 @@
 
 mod checks;
 mod cuboid;
+mod cylinder;
 mod disk;
 mod rectangle;
 mod sphere;

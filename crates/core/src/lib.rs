@@ -10,6 +10,7 @@
 //! ```
 
 mod cuboid;
+mod cylinder;
 mod disk;
 mod random;
 mod rectangle;
@@ -18,6 +19,7 @@ mod sphere;
 mod triangle;
 
 pub use cuboid::Cuboid;
+pub use cylinder::Cylinder;
 pub use disk::Disk;
 pub use random::Uniform;
 pub use rectangle::Rectangle;

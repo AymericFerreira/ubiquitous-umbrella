@@ -127,3 +127,15 @@ shape_class! {
         }
     }
 }
+
+shape_class! {
+    /// A cylinder in 3D, with its axis along z and its center at half its
+    /// height. Its surface is the side and the two end disks.
+    Cylinder {
+        #[new]
+        #[pyo3(signature = (radius=1.0, height=1.0, center=[0.0, 0.0, 0.0]))]
+        fn new(radius: f64, height: f64, center: [f64; 3]) -> PyResult<Self> {
+            core::Cylinder::new(radius, height, center).map(Self).map_err(value_error)
+        }
+    }
+}

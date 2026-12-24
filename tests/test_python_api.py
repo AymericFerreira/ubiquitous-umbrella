@@ -5,7 +5,7 @@ import multiprocessing
 import numpy as np
 import pytest
 
-from ubiquitous_umbrella import Cuboid, Disk, Rectangle, Sphere, Triangle
+from ubiquitous_umbrella import Cuboid, Cylinder, Disk, Rectangle, Sphere, Triangle
 
 # A shape, then the lowest and highest corner of the space it fills.
 SHAPES = [
@@ -14,6 +14,7 @@ SHAPES = [
     (Sphere(2.5, center=(3, -7, 11)), (0.5, -9.5, 8.5), (5.5, -4.5, 13.5)),
     (Cuboid((5, 0.8, 2), center=(3, -7, 11)), (0.5, -7.4, 10), (5.5, -6.6, 12)),
     (Triangle((3, -7), (8, -6), (4, -4.5)), (3, -7), (8, -4.5)),
+    (Cylinder(2.5, 1.5, center=(3, -7, 11)), (0.5, -9.5, 10.25), (5.5, -4.5, 11.75)),
 ]
 all_shapes = pytest.mark.parametrize(
     "shape, low, high", SHAPES, ids=lambda v: type(v).__name__ if hasattr(v, "sample_surface") else ""
@@ -63,6 +64,8 @@ def test_bad_number_of_points(shape, low, high):
         (lambda: Cuboid(size=(1, 0, 1)), "size"),
         (lambda: Triangle((0, 0), (1, 1), (2, 2)), "one line"),
         (lambda: Triangle((0, 0), (1, 1), (0, float("nan"))), "vertices"),
+        (lambda: Cylinder(radius=-1), "radius"),
+        (lambda: Cylinder(height=0), "height"),
     ],
 )
 def test_bad_shapes(create, message):

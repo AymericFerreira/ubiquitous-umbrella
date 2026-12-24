@@ -25,3 +25,11 @@ class Cuboid(_Shape):
 
 class Triangle(_Shape):
     def __init__(self, a: Sequence[float], b: Sequence[float], c: Sequence[float]) -> None: ...
+
+class Cylinder(_Shape):
+    def __init__(
+        self,
+        radius: float = 1.0,
+        height: float = 1.0,
+        center: Sequence[float] = (0.0, 0.0, 0.0),
+    ) -> None: ...
