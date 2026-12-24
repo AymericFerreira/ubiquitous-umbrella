@@ -244,6 +244,7 @@ impl App {
             (Err(error), _) => return Err(error.into()),
         };
         self.good = Some(self.scene);
+        // With this, a window that nobody sees waits instead of drawing.
         open.window.pre_present_notify();
         open.renderer.gpu().queue().present(frame);
         if is_moving {

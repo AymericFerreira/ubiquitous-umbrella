@@ -44,18 +44,7 @@ fn main() -> Result<(), Error> {
                 "points", "whole frame", "60 per second", "making", "counting", "showing"
             );
             for millions in [1, 10, 50, 100, 200, 400, 500, 600, 800, 1000] {
-                let scene = Scene {
-                    shape: ShapeName::Sphere,
-                    surface,
-                    mode,
-                    draw,
-                    points: millions * MILLION,
-                    seed: 1,
-                    slice: false,
-                    camera: Camera::usual(ShapeName::Sphere, false),
-                    point_size: Some(1),
-                    log: false,
-                };
+                let scene = sphere(surface, mode, draw, millions);
                 // Without a break, then like a screen with 60 pictures.
                 let busy = match measure(&mut renderer, scene, None) {
                     Ok(measured) => measured,
@@ -79,9 +68,55 @@ fn main() -> Result<(), Error> {
                     break;
                 }
             }
+            for limit in [60.0, 30.0] {
+                let most = most_points(&mut renderer, surface, mode, draw, 1e3 / limit)?;
+                println!("Most points at {limit} frames per second: {}", short(most));
+            }
         }
     }
     Ok(())
+}
+
+fn sphere(surface: bool, mode: Mode, draw: Draw, millions: u64) -> Scene {
+    Scene {
+        shape: ShapeName::Sphere,
+        surface,
+        mode,
+        draw,
+        points: millions * MILLION,
+        seed: 1,
+        slice: false,
+        camera: Camera::usual(ShapeName::Sphere, false),
+        point_size: Some(1),
+        log: false,
+    }
+}
+
+/// The most points, in steps of 5 million, for which 9 of 10 frames are done
+/// in `limit` milliseconds.
+fn most_points(
+    renderer: &mut Renderer,
+    surface: bool,
+    mode: Mode,
+    draw: Draw,
+    limit: f64,
+) -> Result<u64, Error> {
+    let (mut good, mut bad) = (0, 200);
+    while bad - good > 1 {
+        let middle = (good + bad) / 2;
+        let scene = sphere(surface, mode, draw, middle * 5);
+        let fits = match measure(renderer, scene, None) {
+            Ok(measured) => measured.slow <= limit,
+            Err(Error::TooLittleMemory { .. }) => false,
+            Err(error) => return Err(error),
+        };
+        if fits {
+            good = middle;
+        } else {
+            bad = middle;
+        }
+    }
+    Ok(good * 5 * MILLION)
 }
 
 #[derive(Default)]
