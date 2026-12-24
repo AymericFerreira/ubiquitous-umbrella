@@ -1,0 +1,19 @@
+[package]
+name = "ubiquitous-umbrella-gpu"
+description = "Uniform random points in and on geometric shapes, made on the GPU"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+bytemuck = { version = "1.25", features = ["derive", "min_const_generics"] }
+pollster = "1"
+rand_chacha = { version = "0.10", default-features = false }
+ubiquitous-umbrella = { path = "../core" }
+wgpu = "31"
+
+[dev-dependencies]
+rayon = "1"
