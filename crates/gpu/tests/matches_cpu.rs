@@ -442,7 +442,13 @@ fn check_first_block<const D: usize>(shape: &impl GpuShape<D>, size: f64) {
 
 #[test]
 fn first_block_skips_points() {
+    check_first_block(&Disk::new(1.0, [0.0; 2]).unwrap(), 1.0);
+    check_first_block(&Rectangle::new([4.0, 1.0], [0.0; 2]).unwrap(), 2.0);
+    let vertices = [[-2.0, -1.0], [2.0, -1.0], [-1.5, 1.0]];
+    check_first_block(&Triangle::new(vertices).unwrap(), 2.0);
     check_first_block(&Sphere::new(1.0, [0.0; 3]).unwrap(), 1.0);
+    check_first_block(&Cuboid::new([4.0, 2.0, 0.6], [0.0; 3]).unwrap(), 2.0);
+    check_first_block(&Cylinder::new(1.0, 3.0, [0.0; 3]).unwrap(), 1.5);
     let vertices = [[0.0; 3], [4.0, 0.0, 1.0], [1.0, 3.0, 2.0]];
     check_first_block(&Triangle3D::new(vertices).unwrap(), 4.0);
     let vertices = [[0.0; 3], [4.0, 0.0, 0.0], [0.0, 3.0, 0.0], [0.0, 0.0, 1.0]];

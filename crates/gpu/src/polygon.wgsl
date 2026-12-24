@@ -18,9 +18,8 @@ struct Part {
 // last limit is above all the draws.
 var<private> chosen: array<u32, POINTS>;
 
-// Searches for all the points at once. One search after the other, inside
-// `point`, takes 3 times longer: the driver then keeps the draws in slow
-// memory.
+// Searches for all the points at once. For the interior of a small polygon,
+// one search per point inside `point` took 3 times longer on an RTX 3060 Ti.
 fn prepare(stream: vec2u, first: u32) {
     for (var i = 0u; i < POINTS; i++) {
         chosen[i] = 0u;

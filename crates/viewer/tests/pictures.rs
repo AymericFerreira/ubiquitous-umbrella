@@ -147,11 +147,8 @@ fn check_place(counts: &[u64], scene: &Scene, name: &str) {
             assert!((-3.0..missing).contains(&gap), "{name}: {gap} pixels");
         }
         free.extend([from, side - to]);
-        // Perspective makes the near side larger, so this is not for solids.
-        if scene.shape.is_2d() {
-            let uneven = (from - (side - to)).abs();
-            assert!(uneven < 1.0, "{name}: {uneven} pixels");
-        }
+        let uneven = (from - (side - to)).abs();
+        assert!(uneven < 1.0, "{name}: {uneven} pixels");
     }
     // All the shape is visible, and it is as large as the margin allows.
     let least = free.iter().fold(f64::MAX, |m, v| m.min(*v));

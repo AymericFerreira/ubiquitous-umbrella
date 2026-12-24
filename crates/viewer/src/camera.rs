@@ -6,6 +6,8 @@ use crate::shape::ShapeName;
 
 const FIELD_OF_VIEW: f64 = 20.0;
 const MARGIN: f64 = 1.08;
+/// Width divided by height of the usual picture.
+const USUAL_ASPECT: f64 = 1.6;
 
 /// An eye that turns around the shape.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -27,11 +29,37 @@ impl Camera {
             true => (-90.0, 0.0),
             false => shape.view(),
         };
-        Self {
+        let mut camera = Self {
             around,
             above,
             zoom: 1.0,
             target: DVec3::ZERO,
+        };
+        if !slice {
+            camera.aim(shape);
+        }
+        camera
+    }
+
+    /// Puts the middle of the picture at the middle of what is visible. That
+    /// is not the middle of the shape, because the near side looks larger.
+    fn aim(&mut self, shape: ShapeName) {
+        let [right, up, back] = self.directions();
+        let outline = shape.outline();
+        // Each step makes the error much smaller.
+        for _ in 0..10 {
+            let distance = self.fit(shape, USUAL_ASPECT);
+            let middle = |direction: DVec3| {
+                let places = outline.iter().map(|p| {
+                    let p = *p - self.target;
+                    p.dot(direction) / (distance - p.dot(back))
+                });
+                let (low, high) = places.fold((f64::MAX, f64::MIN), |(low, high), v| {
+                    (low.min(v), high.max(v))
+                });
+                (low + high) / 2.0 * distance
+            };
+            self.target += right * middle(right) + up * middle(up);
         }
     }
 
@@ -48,18 +76,23 @@ impl Camera {
         (FIELD_OF_VIEW / 2.0).to_radians().tan()
     }
 
-    /// Distance from the eye to the target. With zoom 1, the shape fits
-    /// in the usual view.
-    fn distance(&self, shape: ShapeName, aspect: f64) -> f64 {
-        // The usual view, so that turning does not change the distance.
-        let [right, up, back] = Self::usual(shape, false).directions();
+    /// Distance from the eye to the target that shows all the shape.
+    fn fit(&self, shape: ShapeName, aspect: f64) -> f64 {
+        let [right, up, back] = self.directions();
         let (tall, wide) = (Self::tangent(), Self::tangent() * aspect);
         let outline = shape.outline();
         let needed = outline.iter().map(|p| {
+            let p = *p - self.target;
             let across = (p.dot(right).abs() / wide).max(p.dot(up).abs() / tall);
             p.dot(back) + MARGIN * across
         });
-        needed.fold(0.0, f64::max) / self.zoom
+        needed.fold(0.0, f64::max)
+    }
+
+    /// Distance from the eye to the target.
+    fn distance(&self, shape: ShapeName, aspect: f64) -> f64 {
+        // The usual view, so that turning does not change the distance.
+        Self::usual(shape, false).fit(shape, aspect) / self.zoom
     }
 
     /// The rows that the shaders use: x, y and depth of a point.
