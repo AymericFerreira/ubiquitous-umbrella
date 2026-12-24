@@ -1,0 +1,138 @@
+//! Measures how many points the viewer can show.
+//!
+//! `cargo run --release -p ubiquitous-umbrella-viewer --example speed`
+//!
+//! There is no window. Each frame turns the camera a little, so each frame
+//! counts all the points again. The next frame starts when the GPU is done.
+
+use std::time::{Duration, Instant};
+
+use umbrella_viewer::{
+    camera::Camera,
+    render::{short, Draw, Error, Mode, Renderer, Scene, Text},
+    shape::ShapeName,
+};
+
+const SIZE: [u32; 2] = [1600, 1000];
+const MILLION: u64 = 1_000_000;
+
+fn main() -> Result<(), Error> {
+    let mut renderer = Renderer::offscreen()?;
+    let info = renderer.gpu().device().adapter_info();
+    println!("{}, {} {}", info.name, info.driver, info.driver_info);
+    println!("Milliseconds per frame: median (slowest 10 %)");
+    let only: Vec<String> = std::env::args().skip(1).collect();
+    let wants = |part: &str| only.is_empty() || only.iter().any(|o| o == part);
+
+    let ways = [
+        ("stored", Mode::Stored, Draw::Compute),
+        ("stored", Mode::Stored, Draw::Raster),
+        ("live", Mode::Live, Draw::Direct),
+        ("live", Mode::Live, Draw::Compute),
+        ("live", Mode::Live, Draw::Raster),
+        ("build-up", Mode::BuildUp, Draw::Direct),
+    ];
+    for surface in [true, false] {
+        for (name, mode, draw) in ways {
+            if !wants(name) {
+                continue;
+            }
+            let part = if surface { "surface" } else { "interior" };
+            println!("\nSphere {part}, {name}, {draw:?}");
+            println!(
+                "{:>14}  {:<16} {:<16} {:<8} {:<8} {:<8}",
+                "points", "whole frame", "60 per second", "making", "counting", "showing"
+            );
+            for millions in [1, 10, 50, 100, 200, 400, 500, 600, 800, 1000] {
+                let scene = Scene {
+                    shape: ShapeName::Sphere,
+                    surface,
+                    mode,
+                    draw,
+                    points: millions * MILLION,
+                    seed: 1,
+                    slice: false,
+                    camera: Camera::usual(ShapeName::Sphere, false),
+                    point_size: Some(1),
+                    log: false,
+                };
+                // Without a break, then like a screen with 60 pictures.
+                let busy = match measure(&mut renderer, scene, None) {
+                    Ok(measured) => measured,
+                    Err(error @ Error::TooLittleMemory { .. }) => {
+                        println!("{:>14}  {error}", short(scene.points));
+                        break;
+                    }
+                    Err(error) => return Err(error),
+                };
+                let paced = measure(&mut renderer, scene, Some(Duration::from_micros(16_667)))?;
+                println!(
+                    "{:>14}  {:<16} {:<16} {:<8.2} {:<8.2} {:<8.2}",
+                    short(scene.points),
+                    format!("{:.2} ({:.2})", busy.frame, busy.slow),
+                    format!("{:.2} ({:.2})", paced.frame, paced.slow),
+                    busy.making,
+                    busy.counting,
+                    busy.showing
+                );
+                if busy.frame > 100.0 {
+                    break;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[derive(Default)]
+struct Measured {
+    frame: f64,
+    slow: f64,
+    making: f64,
+    counting: f64,
+    showing: f64,
+}
+
+/// Draws for 2 seconds and measures the second half. With `pace`, a frame
+/// waits for its turn, so the GPU has breaks and lowers its clocks.
+fn measure(
+    renderer: &mut Renderer,
+    mut scene: Scene,
+    pace: Option<Duration>,
+) -> Result<Measured, Error> {
+    let target = renderer.new_target(SIZE);
+    let target = target.create_view(&Default::default());
+    let mut frames = Vec::new();
+    let mut parts = Vec::new();
+    // The first frame may have to make the points.
+    renderer.render(&scene, &target, SIZE, &Text::default(), true)?;
+    renderer.gpu().wait()?;
+    let start = Instant::now();
+    while start.elapsed().as_secs_f64() < 2.0 {
+        // In build-up, a new camera would start the picture again.
+        if scene.mode != Mode::BuildUp {
+            scene.camera.around += 0.5;
+        }
+        let one = Instant::now();
+        renderer.render(&scene, &target, SIZE, &Text::default(), true)?;
+        renderer.gpu().wait()?;
+        frames.push(one.elapsed().as_secs_f64() * 1e3);
+        parts.push(renderer.times().unwrap_or_default());
+        if let Some(pace) = pace {
+            std::thread::sleep(pace.saturating_sub(one.elapsed()));
+        }
+    }
+    frames.drain(..frames.len() / 2);
+    parts.drain(..parts.len() / 2);
+    let at = |mut list: Vec<f64>, share: usize| {
+        list.sort_by(f64::total_cmp);
+        list[(list.len() - 1) * share / 10]
+    };
+    Ok(Measured {
+        frame: at(frames.clone(), 5),
+        slow: at(frames, 9),
+        making: at(parts.iter().map(|p| p.making).collect(), 5),
+        counting: at(parts.iter().map(|p| p.counting).collect(), 5),
+        showing: at(parts.iter().map(|p| p.showing).collect(), 5),
+    })
+}

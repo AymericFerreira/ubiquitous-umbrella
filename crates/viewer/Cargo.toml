@@ -1,0 +1,27 @@
+[package]
+name = "ubiquitous-umbrella-viewer"
+description = "Shows random points while the GPU makes them"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "umbrella_viewer"
+
+[[bin]]
+name = "umbrella-viewer"
+path = "src/main.rs"
+
+[dependencies]
+bytemuck = { version = "1.25", features = ["derive"] }
+clap = { version = "4.6", features = ["derive"] }
+font8x8 = "0.3"
+glam = "0.34"
+png = "0.18"
+pollster = "1"
+ubiquitous-umbrella = { path = "../core" }
+ubiquitous-umbrella-gpu = { path = "../gpu" }
+winit = "0.30"
