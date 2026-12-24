@@ -247,3 +247,14 @@ shape_class! {
         }
     }
 }
+
+shape_class! {
+    /// A flat triangle in 3D space, given by its 3 vertices. Its interior is
+    /// its area. Its surface is the outline, like for the 2D Triangle.
+    Triangle3D {
+        #[new]
+        fn new(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> PyResult<Self> {
+            core::Triangle3D::new([a, b, c]).map(Self).map_err(value_error)
+        }
+    }
+}

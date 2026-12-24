@@ -16,3 +16,4 @@ mod sphere;
 mod tetrahedron;
 mod torus;
 mod triangle;
+mod triangle3d;

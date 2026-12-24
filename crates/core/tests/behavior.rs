@@ -1,6 +1,6 @@
 use ubiquitous_umbrella::{
     Capsule, Cone, Cuboid, Cylinder, Disk, Ellipsoid, Polygon, Rectangle, Shape, ShapeError,
-    Sphere, Tetrahedron, Torus, Triangle,
+    Sphere, Tetrahedron, Torus, Triangle, Triangle3D,
 };
 
 fn sphere() -> Sphere {
@@ -356,4 +356,36 @@ fn capsules_can_be_huge_tiny_or_thin() {
         let top = height / 2.0 + radius;
         assert_in_box(&capsule, [-radius, -radius, -top], [radius, radius, top]);
     }
+}
+
+#[test]
+fn bad_3d_triangles_are_refused() {
+    for flat in [[[1.0; 3]; 3], [[0.1; 3], [0.2; 3], [0.7; 3]]] {
+        assert_eq!(Triangle3D::new(flat), Err(ShapeError::FlatTriangle));
+    }
+    assert_eq!(
+        Triangle3D::new([[0.0; 3], [1.0, 0.0, 0.0], [0.0, f64::NAN, 0.0]]),
+        Err(ShapeError::InvalidVertex)
+    );
+}
+
+#[test]
+fn triangles_in_3d_can_be_huge_or_tiny() {
+    for size in [1.7e308, 1e-300] {
+        let vertices = [
+            [-size, -size, -size],
+            [size, size, -size],
+            [size, -size, size],
+        ];
+        let triangle = Triangle3D::new(vertices).unwrap();
+        assert_in_box(&triangle, [-size; 3], [size; 3]);
+    }
+}
+
+#[test]
+fn a_level_3d_triangle_gives_level_points() {
+    let level = 0.3;
+    let vertices = [[0.1, 0.0, level], [1.0, 0.0, level], [0.0, 1.0, level]];
+    let triangle = Triangle3D::new(vertices).unwrap();
+    assert_in_box(&triangle, [0.0, 0.0, level], [1.0, 1.0, level]);
 }

@@ -24,6 +24,7 @@ mod sphere;
 mod tetrahedron;
 mod torus;
 mod triangle;
+mod triangle3d;
 
 pub use capsule::Capsule;
 pub use cone::Cone;
@@ -39,3 +40,4 @@ pub use sphere::Sphere;
 pub use tetrahedron::Tetrahedron;
 pub use torus::Torus;
 pub use triangle::Triangle;
+pub use triangle3d::Triangle3D;
