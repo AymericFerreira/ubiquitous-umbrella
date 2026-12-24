@@ -51,6 +51,20 @@ Every shape has the same two functions:
 - `sample_surface` gives points on its boundary.
   For a flat shape, this is the outline.
 
+### See the points
+
+```python
+from ubiquitous_umbrella import Torus, plot
+
+plot(Torus().sample_surface(100_000))
+```
+
+`plot` opens the points in your browser, where you can turn and zoom them.
+It takes any array of shape (n, 2) or (n, 3), and returns the path of the page.
+The page is one file that works without internet, so you can keep it or send it.
+
+There is also a [web page](web/README.md) that shows every shape, next to a common wrong method.
+
 ### Use it in Rust
 
 The crate is not on crates.io yet.
