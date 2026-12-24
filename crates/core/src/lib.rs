@@ -11,10 +11,12 @@
 
 mod disk;
 mod random;
+mod rectangle;
 mod shape;
 mod sphere;
 
 pub use disk::Disk;
 pub use random::Uniform;
+pub use rectangle::Rectangle;
 pub use shape::{Shape, ShapeError, BLOCK};
 pub use sphere::Sphere;

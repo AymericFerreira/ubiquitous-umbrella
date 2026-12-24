@@ -1,4 +1,4 @@
-use ubiquitous_umbrella::{Disk, Shape, ShapeError, Sphere};
+use ubiquitous_umbrella::{Disk, Rectangle, Shape, ShapeError, Sphere};
 
 fn sphere() -> Sphere {
     Sphere::new(2.0, [1.0, 2.0, 3.0]).unwrap()
@@ -66,4 +66,10 @@ fn bad_values_are_refused() {
         Sphere::new(1.0, [0.0, 0.0, f64::INFINITY]),
         Err(ShapeError::InvalidCenter)
     );
+    for size in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        assert_eq!(
+            Rectangle::new([1.0, size], [0.0; 2]),
+            Err(ShapeError::InvalidSize)
+        );
+    }
 }

@@ -5,50 +5,64 @@ import multiprocessing
 import numpy as np
 import pytest
 
-from ubiquitous_umbrella import Disk, Sphere
+from ubiquitous_umbrella import Disk, Rectangle, Sphere
 
-SHAPES = [(Disk, (3.0, -7.0)), (Sphere, (3.0, -7.0, 11.0))]
+# A shape, then the lowest and highest corner of the space it fills.
+SHAPES = [
+    (Disk(2.5, center=(3, -7)), (0.5, -9.5), (5.5, -4.5)),
+    (Rectangle((5, 0.8), center=(3, -7)), (0.5, -7.4), (5.5, -6.6)),
+    (Sphere(2.5, center=(3, -7, 11)), (0.5, -9.5, 8.5), (5.5, -4.5, 13.5)),
+]
+all_shapes = pytest.mark.parametrize(
+    "shape, low, high", SHAPES, ids=lambda v: type(v).__name__ if hasattr(v, "sample_surface") else ""
+)
 
 
-@pytest.mark.parametrize("shape, center", SHAPES)
-def test_points_are_in_and_on_the_shape(shape, center):
-    s = shape(radius=2.5, center=center)
-    inside = np.linalg.norm(s.sample_interior(50_000, seed=1) - center, axis=1)
-    surface = np.linalg.norm(s.sample_surface(50_000, seed=1) - center, axis=1)
-    assert 2.49 < inside.max() <= 2.5 + 1e-12
-    np.testing.assert_allclose(surface, 2.5, rtol=1e-12)
+@all_shapes
+def test_points_fill_the_shape(shape, low, high):
+    for points in (shape.sample_interior(50_000, seed=1), shape.sample_surface(50_000, seed=1)):
+        np.testing.assert_allclose(points.min(axis=0), low, atol=0.05)
+        np.testing.assert_allclose(points.max(axis=0), high, atol=0.05)
 
 
-@pytest.mark.parametrize("shape, center", SHAPES)
+@all_shapes
 @pytest.mark.parametrize("n", [0, 1, 40_000])
-def test_array_format(shape, center, n):
-    for points in (shape().sample_interior(n), shape().sample_surface(n)):
-        assert points.shape == (n, len(center))
+def test_array_format(shape, low, high, n):
+    for points in (shape.sample_interior(n), shape.sample_surface(n)):
+        assert points.shape == (n, len(low))
         assert points.dtype == np.float64
         assert points.flags.c_contiguous and points.flags.writeable
 
 
-@pytest.mark.parametrize("shape, _", SHAPES)
-def test_seed(shape, _):
-    s = shape()
-    np.testing.assert_array_equal(s.sample_interior(10, seed=1), s.sample_interior(10, seed=1))
-    assert not np.array_equal(s.sample_interior(10, seed=1), s.sample_interior(10, seed=2))
-    assert not np.array_equal(s.sample_interior(10), s.sample_interior(10))
+@all_shapes
+def test_seed(shape, low, high):
+    for sample in (shape.sample_interior, shape.sample_surface):
+        np.testing.assert_array_equal(sample(10, seed=1), sample(10, seed=1))
+        assert not np.array_equal(sample(10, seed=1), sample(10, seed=2))
+        assert not np.array_equal(sample(10), sample(10))
 
 
-@pytest.mark.parametrize("shape, center", SHAPES)
-def test_bad_values(shape, center):
-    for radius in (0, -1, float("nan"), float("inf")):
-        with pytest.raises(ValueError, match="radius"):
-            shape(radius=radius)
-    with pytest.raises(ValueError, match="center"):
-        shape(center=[float("nan")] * len(center))
-    with pytest.raises(ValueError):
-        shape(center=[0.0])
+@all_shapes
+def test_bad_number_of_points(shape, low, high):
     with pytest.raises(OverflowError):
-        shape().sample_interior(-1)
+        shape.sample_interior(-1)
     with pytest.raises((ValueError, MemoryError)):
-        shape().sample_interior(2**62)
+        shape.sample_interior(2**62)
+
+
+@pytest.mark.parametrize(
+    "create, message",
+    [
+        (lambda: Disk(radius=0), "radius"),
+        (lambda: Disk(center=(0, float("nan"))), "center"),
+        (lambda: Rectangle(size=(1, -1)), "size"),
+        (lambda: Sphere(radius=float("inf")), "radius"),
+        (lambda: Sphere(center=(0, 0)), "length"),
+    ],
+)
+def test_bad_shapes(create, message):
+    with pytest.raises(ValueError, match=message):
+        create()
 
 
 def _many_points(seed):

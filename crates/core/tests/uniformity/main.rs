@@ -5,4 +5,5 @@
 
 mod checks;
 mod disk;
+mod rectangle;
 mod sphere;

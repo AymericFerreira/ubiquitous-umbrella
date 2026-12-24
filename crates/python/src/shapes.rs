@@ -95,3 +95,14 @@ shape_class! {
         }
     }
 }
+
+shape_class! {
+    /// A rectangle in 2D, with sides along the axes. Its surface is the outline.
+    Rectangle {
+        #[new]
+        #[pyo3(signature = (size=[1.0, 1.0], center=[0.0, 0.0]))]
+        fn new(size: [f64; 2], center: [f64; 2]) -> PyResult<Self> {
+            core::Rectangle::new(size, center).map(Self).map_err(value_error)
+        }
+    }
+}
