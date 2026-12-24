@@ -5,7 +5,16 @@ import multiprocessing
 import numpy as np
 import pytest
 
-from ubiquitous_umbrella import Cuboid, Cylinder, Disk, Rectangle, Sphere, Tetrahedron, Triangle
+from ubiquitous_umbrella import (
+    Cuboid,
+    Cylinder,
+    Disk,
+    Polygon,
+    Rectangle,
+    Sphere,
+    Tetrahedron,
+    Triangle,
+)
 
 # A shape, then the lowest and highest corner of the space it fills.
 SHAPES = [
@@ -20,6 +29,7 @@ SHAPES = [
         (3, -7, 11),
         (5, -5.5, 12),
     ),
+    (Polygon([(3, -7), (8, -6.5), (6, -5.5), (7.5, -2), (5, -4), (2, -3)]), (2, -7), (8, -2)),
 ]
 all_shapes = pytest.mark.parametrize(
     "shape, low, high", SHAPES, ids=lambda v: type(v).__name__ if hasattr(v, "sample_surface") else ""
@@ -73,11 +83,34 @@ def test_bad_number_of_points(shape, low, high):
         (lambda: Cylinder(height=0), "height"),
         (lambda: Tetrahedron((0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0)), "one plane"),
         (lambda: Tetrahedron((0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, float("inf"))), "vertices"),
+        (lambda: Polygon([]), "at least 3"),
+        (lambda: Polygon([(0, 0), (1, 0)]), "at least 3"),
+        (lambda: Polygon([(0, 0), (1, 0), (0, float("nan"))]), "vertices"),
+        (lambda: Polygon([(0, 0), (1, 1), (2, 2)]), "zero"),
+        (lambda: Polygon([(0, 0), (1, 1), (1, 0), (0, 1)]), "cross"),
+        (lambda: Polygon([(0, 0, 0), (1, 0, 0), (0, 1, 0)]), "pairs"),
+        (lambda: Polygon([0, 0, 1, 0, 0, 1]), "pairs"),
+        (lambda: Polygon([(0, 0), (1, 0), (0,)]), "sequence"),
     ],
 )
 def test_bad_shapes(create, message):
     with pytest.raises(ValueError, match=message):
         create()
+
+
+def test_polygon_input_types():
+    pairs = [(0, 0), (4, 0), (4, 3), (1, 1)]
+    expected = Polygon(pairs).sample_interior(100, seed=1)
+    spaced = np.zeros((8, 4))
+    spaced[::2, 1:3] = pairs
+    for vertices in (
+        tuple(pairs),
+        np.array(pairs),
+        np.array(pairs, dtype=np.float32),
+        np.asfortranarray(np.array(pairs, dtype=np.float64)),
+        spaced[::2, 1:3],
+    ):
+        np.testing.assert_array_equal(Polygon(vertices).sample_interior(100, seed=1), expected)
 
 
 def _many_points(seed):

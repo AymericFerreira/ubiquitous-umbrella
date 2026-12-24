@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 
 import numpy as np
-from numpy.typing import NDArray
+from numpy.typing import ArrayLike, NDArray
 
 class _Shape:
     def sample_interior(self, n: int, seed: int | None = None) -> NDArray[np.float64]: ...
@@ -38,3 +38,6 @@ class Tetrahedron(_Shape):
     def __init__(
         self, a: Sequence[float], b: Sequence[float], c: Sequence[float], d: Sequence[float]
     ) -> None: ...
+
+class Polygon(_Shape):
+    def __init__(self, vertices: ArrayLike) -> None: ...

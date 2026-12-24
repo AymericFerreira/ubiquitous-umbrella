@@ -1,5 +1,14 @@
 """Uniform random points in and on geometric shapes."""
 
-from ._core import Cuboid, Cylinder, Disk, Rectangle, Sphere, Tetrahedron, Triangle
+from ._core import Cuboid, Cylinder, Disk, Polygon, Rectangle, Sphere, Tetrahedron, Triangle
 
-__all__ = ["Cuboid", "Cylinder", "Disk", "Rectangle", "Sphere", "Tetrahedron", "Triangle"]
+__all__ = [
+    "Cuboid",
+    "Cylinder",
+    "Disk",
+    "Polygon",
+    "Rectangle",
+    "Sphere",
+    "Tetrahedron",
+    "Triangle",
+]

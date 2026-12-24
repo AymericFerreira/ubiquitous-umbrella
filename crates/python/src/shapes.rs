@@ -1,7 +1,8 @@
-use numpy::{PyArray2, PyArrayMethods};
+use numpy::{PyArray2, PyArrayDyn, PyArrayMethods, PyUntypedArrayMethods};
 use pyo3::{
     exceptions::{PyOSError, PyValueError},
     prelude::*,
+    types::PyDict,
 };
 use ubiquitous_umbrella::{self as core, Shape};
 
@@ -36,6 +37,26 @@ fn sample<'py, const D: usize>(
         }
     }
     Ok(array)
+}
+
+/// Reads vertices from any array or sequence of pairs.
+fn vertices_2d(vertices: &Bound<'_, PyAny>) -> PyResult<Vec<[f64; 2]>> {
+    // numpy.array makes a copy without gaps, whatever the input is.
+    let py = vertices.py();
+    let numpy = py.import("numpy")?;
+    let options = PyDict::new(py);
+    options.set_item("dtype", numpy.getattr("float64")?)?;
+    options.set_item("order", "C")?;
+    let array = numpy
+        .call_method("array", (vertices,), Some(&options))?
+        .cast_into::<PyArrayDyn<f64>>()?;
+    let array = array.try_readonly()?;
+    if !array.is_empty() && !matches!(array.shape(), [_, 2]) {
+        return Err(PyValueError::new_err(
+            "vertices must be pairs of numbers, or an array of shape (n, 2)",
+        ));
+    }
+    Ok(array.as_slice()?.as_chunks::<2>().0.to_vec())
 }
 
 /// Defines a Python class for a shape. Only the constructor is different.
@@ -147,6 +168,25 @@ shape_class! {
         #[new]
         fn new(a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]) -> PyResult<Self> {
             core::Tetrahedron::new([a, b, c, d]).map(Self).map_err(value_error)
+        }
+    }
+}
+
+shape_class! {
+    /// A polygon in 2D, given by its vertices in order. Its surface is the
+    /// outline.
+    ///
+    /// The vertices are pairs of numbers, or an array of shape (n, 2). Do not
+    /// repeat the first vertex at the end. The polygon can be convex or not,
+    /// but its outline must not cross or touch itself.
+    Polygon {
+        #[new]
+        fn new(py: Python<'_>, vertices: &Bound<'_, PyAny>) -> PyResult<Self> {
+            let vertices = vertices_2d(vertices)?;
+            // Many vertices can take seconds, so let other threads run.
+            py.detach(|| core::Polygon::new(&vertices))
+                .map(Self)
+                .map_err(value_error)
         }
     }
 }

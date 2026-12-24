@@ -1,5 +1,5 @@
 use ubiquitous_umbrella::{
-    Cuboid, Cylinder, Disk, Rectangle, Shape, ShapeError, Sphere, Tetrahedron, Triangle,
+    Cuboid, Cylinder, Disk, Polygon, Rectangle, Shape, ShapeError, Sphere, Tetrahedron, Triangle,
 };
 
 fn sphere() -> Sphere {
@@ -152,4 +152,73 @@ fn tetrahedrons_can_be_huge_tiny_or_thin() {
         [0.0; 3],
         [1.0, 1e-9, 1e-9],
     );
+}
+
+#[test]
+fn bad_polygons_are_refused() {
+    let square = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+    for n in 0..3 {
+        assert_eq!(Polygon::new(&square[..n]), Err(ShapeError::TooFewVertices));
+    }
+    let mut infinite = square;
+    infinite[1][0] = f64::INFINITY;
+    assert_eq!(Polygon::new(&infinite), Err(ShapeError::InvalidVertex));
+
+    let same = vec![[1.0; 2]; 4];
+    let on_one_line = [0.1, 0.9, 0.2, 0.7].map(|v| [v, v]).to_vec();
+    for flat in [same, on_one_line] {
+        assert_eq!(Polygon::new(&flat), Err(ShapeError::FlatPolygon));
+    }
+
+    let crossed = vec![[0.0, 0.0], [1.0, 1.0], [1.0, 0.0], [0.0, 1.0]];
+    let first_vertex_at_the_end = [&square[..], &square[..1]].concat();
+    let vertex_twice_in_a_row = [&square[..2], &square[1..]].concat();
+    let vertex_on_an_edge = [&square[..], &[[0.5, 0.0]]].concat();
+    let vertex_on_a_vertex = [&square[..], &[[0.5, 0.5], [1.0, 0.0], [0.4, 0.5]]].concat();
+    let spike = [&square[..2], &[[2.0, 0.0], [1.0, 0.0]], &square[2..]].concat();
+    let spike_back = [&square[..2], &[[0.5, 0.0]], &square[2..]].concat();
+    for bad in [
+        crossed,
+        first_vertex_at_the_end,
+        vertex_twice_in_a_row,
+        vertex_on_an_edge,
+        vertex_on_a_vertex,
+        spike,
+        spike_back,
+    ] {
+        assert_eq!(
+            Polygon::new(&bad),
+            Err(ShapeError::SelfIntersectingPolygon),
+            "{bad:?}"
+        );
+    }
+}
+
+#[test]
+fn polygons_can_be_huge_or_tiny() {
+    for size in [1.7e308, 1e-300] {
+        let arrow = [[-size, -size], [size, 0.0], [-size, size], [0.0, 0.0]];
+        assert_in_box(&Polygon::new(&arrow).unwrap(), [-size; 2], [size; 2]);
+    }
+}
+
+#[test]
+fn polygons_can_have_vertices_on_straight_sides() {
+    // -0 and 0 are the same place, but not the same bits.
+    let square = [
+        [0.0, 0.0],
+        [0.5, 0.0],
+        [1.0, 0.0],
+        [1.0, 1.0],
+        [0.0, 1.0],
+        [-0.0, 0.7],
+        [-0.0, 0.2],
+    ];
+    for start in 0..square.len() {
+        let mut square = square;
+        square.rotate_left(start);
+        assert_in_box(&Polygon::new(&square).unwrap(), [0.0; 2], [1.0; 2]);
+        square.reverse();
+        assert_in_box(&Polygon::new(&square).unwrap(), [0.0; 2], [1.0; 2]);
+    }
 }

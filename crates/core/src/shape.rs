@@ -91,6 +91,13 @@ pub enum ShapeError {
     FlatTriangle,
     /// The 4 vertices of a tetrahedron are in one plane.
     FlatTetrahedron,
+    /// A polygon has fewer than 3 vertices.
+    TooFewVertices,
+    /// The area of a polygon is zero: its vertices are on one line.
+    FlatPolygon,
+    /// The outline of a polygon crosses or touches itself, or repeats a
+    /// vertex.
+    SelfIntersectingPolygon,
 }
 
 impl fmt::Display for ShapeError {
@@ -103,6 +110,13 @@ impl fmt::Display for ShapeError {
             Self::InvalidVertex => "vertices must contain only finite numbers",
             Self::FlatTriangle => "the 3 vertices of a triangle must not be on one line",
             Self::FlatTetrahedron => "the 4 vertices of a tetrahedron must not be in one plane",
+            Self::TooFewVertices => "a polygon must have at least 3 vertices",
+            Self::FlatPolygon => {
+                "the area of a polygon must not be zero: its vertices are on one line"
+            }
+            Self::SelfIntersectingPolygon => {
+                "the outline of a polygon must not cross or touch itself, or repeat a vertex"
+            }
         })
     }
 }

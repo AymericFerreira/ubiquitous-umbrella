@@ -95,3 +95,12 @@ pub(crate) fn triangle_point<const D: usize>(
     }
     mix(a, [b, c], [s, t])
 }
+
+/// Returns a uniform point on a straight edge.
+#[inline]
+pub(crate) fn edge_point<const D: usize>(
+    [from, to]: [[f64; D]; 2],
+    random: &mut Uniform,
+) -> [f64; D] {
+    mix(from, [to], [random.unit()])
+}
