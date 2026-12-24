@@ -6,5 +6,5 @@ mod shapes;
 #[pyo3::pymodule]
 mod _core {
     #[pymodule_export]
-    use crate::shapes::{Cuboid, Disk, Rectangle, Sphere};
+    use crate::shapes::{Cuboid, Disk, Rectangle, Sphere, Triangle};
 }

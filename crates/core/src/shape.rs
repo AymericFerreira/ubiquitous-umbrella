@@ -79,6 +79,10 @@ pub enum ShapeError {
     InvalidSize,
     /// A coordinate of the center is infinite or not a number.
     InvalidCenter,
+    /// A coordinate of a vertex is infinite or not a number.
+    InvalidVertex,
+    /// The 3 vertices of a triangle are on one line.
+    FlatTriangle,
 }
 
 impl fmt::Display for ShapeError {
@@ -87,6 +91,8 @@ impl fmt::Display for ShapeError {
             Self::InvalidRadius => "radius must be a finite number greater than 0",
             Self::InvalidSize => "size must contain only finite numbers greater than 0",
             Self::InvalidCenter => "center must contain only finite numbers",
+            Self::InvalidVertex => "vertices must contain only finite numbers",
+            Self::FlatTriangle => "the 3 vertices of a triangle must not be on one line",
         })
     }
 }
@@ -118,5 +124,13 @@ pub(crate) fn check_center(center: &[f64]) -> Result<(), ShapeError> {
         Ok(())
     } else {
         Err(ShapeError::InvalidCenter)
+    }
+}
+
+pub(crate) fn check_vertices<const D: usize>(vertices: &[[f64; D]]) -> Result<(), ShapeError> {
+    if vertices.iter().flatten().all(|v| v.is_finite()) {
+        Ok(())
+    } else {
+        Err(ShapeError::InvalidVertex)
     }
 }

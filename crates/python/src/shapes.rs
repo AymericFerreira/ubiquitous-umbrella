@@ -117,3 +117,13 @@ shape_class! {
         }
     }
 }
+
+shape_class! {
+    /// A triangle in 2D, given by its 3 vertices. Its surface is the outline.
+    Triangle {
+        #[new]
+        fn new(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> PyResult<Self> {
+            core::Triangle::new([a, b, c]).map(Self).map_err(value_error)
+        }
+    }
+}

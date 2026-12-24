@@ -8,3 +8,4 @@ mod cuboid;
 mod disk;
 mod rectangle;
 mod sphere;
+mod triangle;

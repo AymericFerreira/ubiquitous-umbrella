@@ -15,6 +15,7 @@ mod random;
 mod rectangle;
 mod shape;
 mod sphere;
+mod triangle;
 
 pub use cuboid::Cuboid;
 pub use disk::Disk;
@@ -22,3 +23,4 @@ pub use random::Uniform;
 pub use rectangle::Rectangle;
 pub use shape::{Shape, ShapeError, BLOCK};
 pub use sphere::Sphere;
+pub use triangle::Triangle;
