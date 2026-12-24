@@ -10,6 +10,8 @@ cargo run --release -p ubiquitous-umbrella-viewer -- --help
 ```
 
 Press H in the window to see the keys.
+It shows all 13 shapes of the library, with the sizes and the first view of the web page.
+The key S goes to the next shape, and `--shape` picks one.
 
 ## Modes
 

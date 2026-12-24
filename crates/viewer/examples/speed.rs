@@ -77,6 +77,9 @@ fn main() -> Result<(), Error> {
     if wants("zoom") {
         measure_zoom(&mut renderer)?;
     }
+    if wants("shapes") {
+        measure_shapes(&mut renderer)?;
+    }
     Ok(())
 }
 
@@ -98,6 +101,26 @@ fn measure_zoom(renderer: &mut Renderer) -> Result<(), Error> {
         }
         let pixels = renderer.read_totals()?.iter().filter(|t| **t > 0).count();
         println!("{zoom:>6} {pixels:>12} {:<16} {:<16}", cells[0], cells[1]);
+    }
+    Ok(())
+}
+
+/// Each shape in its usual view, with new points in each frame.
+fn measure_shapes(renderer: &mut Renderer) -> Result<(), Error> {
+    println!("\n100 million new points per frame, by shape");
+    println!("{:>16} {:<16} {:<16}", "", "interior", "surface");
+    for &shape in ShapeName::all() {
+        let mut cells = Vec::new();
+        for surface in [false, true] {
+            let scene = Scene {
+                shape,
+                camera: Camera::usual(shape, false),
+                ..sphere(surface, Mode::Live, Draw::Direct, 100)
+            };
+            let time = measure(renderer, scene, None)?;
+            cells.push(format!("{:.2} ({:.2})", time.frame, time.slow));
+        }
+        println!("{:>16} {:<16} {:<16}", shape.text(), cells[0], cells[1]);
     }
     Ok(())
 }

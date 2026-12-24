@@ -22,12 +22,10 @@ pub struct Camera {
 impl Camera {
     /// A view that shows the shape well.
     pub fn usual(shape: ShapeName, slice: bool) -> Self {
-        let (around, above) = match (shape.is_flat(), slice) {
-            // A flat shape is on the ground, so look from above.
-            (true, _) => (-90.0, 90.0),
+        let (around, above) = match slice && !shape.is_flat() {
             // The slice is across the y axis.
-            (false, true) => (-90.0, 0.0),
-            (false, false) => (-60.0, 25.0),
+            true => (-90.0, 0.0),
+            false => shape.view(),
         };
         Self {
             around,

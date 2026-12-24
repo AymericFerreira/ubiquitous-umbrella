@@ -268,7 +268,7 @@ impl App {
     fn use_key(&mut self, key: &Key, events: &ActiveEventLoop) {
         let scene = &mut self.scene;
         let size = self.open.as_ref().map_or([1, 1], Open::size);
-        let is_flat = scene.shape.is_flat();
+        let is_flat = scene.shape.is_2d();
         let mut arrow = |x: f64, y: f64| {
             let by = DVec2::new(x, y);
             if is_flat {
@@ -292,7 +292,7 @@ impl App {
                 "2" => scene.mode = Mode::Live,
                 "3" => scene.mode = Mode::BuildUp,
                 "s" | "S" => {
-                    let all = ShapeName::ALL;
+                    let all = ShapeName::all();
                     let at = all.iter().position(|s| *s == scene.shape).unwrap_or(0);
                     let step = if letter == "s" { 1 } else { all.len() - 1 };
                     scene.shape = all[(at + step) % all.len()];
@@ -333,7 +333,7 @@ impl App {
         }
         let Some(open) = &self.open else { return };
         let scene = &mut self.scene;
-        let slides = self.mouse.right || self.mouse.keys.shift_key() || scene.shape.is_flat();
+        let slides = self.mouse.right || self.mouse.keys.shift_key() || scene.shape.is_2d();
         if slides {
             scene.camera.slide(by, scene.shape, open.size());
         } else {

@@ -68,7 +68,7 @@ fn every_shape_is_complete_and_in_the_middle() {
     let Some(mut renderer) = renderer() else {
         return;
     };
-    for shape in ShapeName::ALL {
+    for &shape in ShapeName::all() {
         for surface in [false, true] {
             let mut pictures = Vec::new();
             for draw in [Draw::Direct, Draw::Compute, Draw::Raster] {
@@ -80,7 +80,7 @@ fn every_shape_is_complete_and_in_the_middle() {
                 let name = format!("{shape:?}, surface {surface}, {draw:?}");
                 // The usual view shows the whole shape, so no point is lost.
                 assert_eq!(counts.iter().sum::<u64>(), POINTS, "{name}");
-                check_place(&counts, &name);
+                check_place(&counts, &scene, &name);
                 pictures.push(counts);
             }
             // The shaders do the same work. But the raster hardware rounds
@@ -94,23 +94,43 @@ fn every_shape_is_complete_and_in_the_middle() {
     }
 }
 
-/// The free space must be about the same on opposite sides.
-fn check_place(counts: &[u64], name: &str) {
+/// The points must fill the box where the CPU sees the outline of the shape.
+fn check_place(counts: &[u64], scene: &Scene, name: &str) {
     let width = SIZE[0] as usize;
-    let filled = |i: &usize| counts[*i] > 0;
-    let across = |side: usize, place: fn(usize, usize) -> usize| {
-        let places = (0..counts.len()).filter(filled).map(|i| place(i, width));
-        let low = places.clone().min().unwrap();
-        let high = places.max().unwrap();
-        (low, side - 1 - high)
-    };
-    let (left, right) = across(width, |i, w| i % w);
-    let (top, bottom) = across(SIZE[1] as usize, |i, w| i / w);
-    // Perspective makes the near side larger, so a solid is not exact.
-    assert!(left.abs_diff(right) < width / 12, "{name}: {left} {right}");
-    assert!(top.abs_diff(bottom) < width / 12, "{name}: {top} {bottom}");
-    // One pair of sides is close to the edge of the picture.
-    assert!(left.min(top) < 40, "{name} is too small: {left} {top}");
+    let rows = scene.camera.rows(scene.shape, SIZE);
+    let outline = scene.shape.outline();
+    // The first pixel, and the pixel after the last one.
+    let mut free = Vec::new();
+    for axis in 0..2 {
+        let side = f64::from(SIZE[axis]);
+        let expected = outline.iter().map(|p| {
+            let [place, depth] = [rows[axis], rows[2]].map(|r| {
+                let r = r.map(f64::from);
+                r[0] * p.x + r[1] * p.y + r[2] * p.z + r[3]
+            });
+            let place = if axis == 0 { place } else { -place };
+            (place / depth * 0.5 + 0.5) * side
+        });
+        let (from, to) = expected.fold((side, 0.0f64), |(a, b), v| (a.min(v), b.max(v)));
+        let filled = counts.iter().enumerate().filter(|(_, count)| **count > 0);
+        let places = filled.map(|(i, _)| if axis == 0 { i % width } else { i / width } as f64);
+        let (low, high) = places.fold((side, 0.0f64), |(a, b), v| (a.min(v), b.max(v + 1.0)));
+        // The outline has few points, so a curve can be a bit larger. A corner
+        // of an interior has few points, so it can look cut.
+        let missing = if scene.surface { 8.0 } else { 30.0 };
+        for gap in [low - from, to - high] {
+            assert!((-3.0..missing).contains(&gap), "{name}: {gap} pixels");
+        }
+        free.extend([from, side - to]);
+        // Perspective makes the near side larger, so this is not for solids.
+        if scene.shape.is_2d() {
+            let uneven = (from - (side - to)).abs();
+            assert!(uneven < 1.0, "{name}: {uneven} pixels");
+        }
+    }
+    // All the shape is visible, and it is as large as the margin allows.
+    let least = free.iter().fold(f64::MAX, |m, v| m.min(*v));
+    assert!((5.0..40.0).contains(&least), "{name}: {least} pixels free");
 }
 
 /// The CPU places its own points, in f64, on the same pixels.
@@ -190,12 +210,24 @@ fn live_frames_are_new_and_do_not_overlap() {
     let Some(mut renderer) = renderer() else {
         return;
     };
-    for draw in [Draw::Direct, Draw::Compute] {
+    // The ellipsoid makes its points in another way, and the polygon has an
+    // extra buffer.
+    let polygon = (ShapeName::Polygon, false);
+    let kinds = [
+        (ShapeName::Sphere, false),
+        (ShapeName::Ellipsoid, true),
+        polygon,
+    ];
+    let ways = kinds.map(|kind| [Draw::Direct, Draw::Compute].map(|draw| (kind, draw)));
+    for ((shape, surface), draw) in ways.into_iter().flatten() {
         // Another scene first, so the frames start at the first block.
         let other = scene(ShapeName::Disk, Mode::Stored, Draw::Compute);
         counts(&mut renderer, &other, true);
 
-        let live = scene(ShapeName::Sphere, Mode::Live, draw);
+        let live = Scene {
+            surface,
+            ..scene(shape, Mode::Live, draw)
+        };
         let mut frames = Vec::new();
         for i in 0..3 {
             frames.push(counts(&mut renderer, &live, true));
@@ -210,7 +242,8 @@ fn live_frames_are_new_and_do_not_overlap() {
             .collect();
         let long = Scene {
             points: 3 * POINTS,
-            ..scene(ShapeName::Sphere, Mode::Stored, draw)
+            surface,
+            ..scene(shape, Mode::Stored, draw)
         };
         assert_eq!(sum, counts(&mut renderer, &long, true));
     }

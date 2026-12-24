@@ -548,11 +548,19 @@ impl Renderer {
     }
 
     fn uniform(&self, contents: &[u8]) -> wgpu::Buffer {
+        self.buffer(contents, wgpu::BufferUsages::UNIFORM)
+    }
+
+    fn storage(&self, contents: &[u8]) -> wgpu::Buffer {
+        self.buffer(contents, wgpu::BufferUsages::STORAGE)
+    }
+
+    fn buffer(&self, contents: &[u8], usage: wgpu::BufferUsages) -> wgpu::Buffer {
         let device = self.gpu.device();
         device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: None,
             contents,
-            usage: wgpu::BufferUsages::UNIFORM,
+            usage,
         })
     }
 
@@ -571,7 +579,7 @@ impl Renderer {
         let has_room = self
             .made
             .take()
-            .is_some_and(|m| (m.0.is_flat(), m.2) == (scene.shape.is_flat(), scene.points));
+            .is_some_and(|m| (m.0.is_2d(), m.2) == (scene.shape.is_2d(), scene.points));
         if !has_room {
             self.cloud = Cloud::default();
             // The memory of the old points is free only after this.
@@ -624,12 +632,14 @@ impl Renderer {
     }
 
     /// Runs a counting shader once per piece, with its own first group.
+    /// `parts` is the extra buffer of a polygon.
     fn dispatch_pieces<'a>(
         &self,
         pipeline: &wgpu::ComputePipeline,
         view: &wgpu::Buffer,
         per_group: u32,
         pieces: impl Iterator<Item = (&'a wgpu::Buffer, u32)>,
+        parts: Option<&wgpu::Buffer>,
     ) {
         self.clear();
         let counts = &self.canvas().counts;
@@ -638,10 +648,21 @@ impl Renderer {
             &[view.as_entire_binding(), counts.as_entire_binding()],
         );
         for (buffer, count) in pieces {
-            let points = self.bind(
-                &pipeline.get_bind_group_layout(0),
-                &[buffer.as_entire_binding()],
-            );
+            let mut entries = vec![wgpu::BindGroupEntry {
+                binding: 0,
+                resource: buffer.as_entire_binding(),
+            }];
+            // The points crate uses binding 1 for its own output.
+            entries.extend(parts.map(|parts| wgpu::BindGroupEntry {
+                binding: 2,
+                resource: parts.as_entire_binding(),
+            }));
+            let device = self.gpu.device();
+            let points = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: None,
+                layout: &pipeline.get_bind_group_layout(0),
+                entries: &entries,
+            });
             self.submit(|encoder| {
                 let mut pass = encoder.begin_compute_pass(&Default::default());
                 pass.set_pipeline(pipeline);
@@ -653,9 +674,9 @@ impl Renderer {
     }
 
     fn count_stored(&self, scene: &Scene, view: &wgpu::Buffer) {
-        let pipeline = &self.stored[usize::from(!scene.shape.is_flat())];
+        let pipeline = &self.stored[usize::from(!scene.shape.is_2d())];
         let buffers = self.cloud.buffers().into_iter();
-        self.dispatch_pieces(pipeline, view, WORKGROUP, buffers);
+        self.dispatch_pieces(pipeline, view, WORKGROUP, buffers, None);
     }
 
     /// Compiles the shader that makes and counts these points.
@@ -677,6 +698,10 @@ impl Renderer {
     fn count_direct(&self, scene: &Scene, view: &wgpu::Buffer) -> Result<(), Error> {
         let kind = (scene.shape, scene.surface);
         let mut unused = Cloud::default();
+        let parts = with_shape!(scene.shape, unused, |shape, _points| {
+            embed::parts(shape, scene.surface)
+        })?;
+        let parts = parts.map(|parts| self.storage(&parts));
         let mut block = self.shown_block;
         let mut buffers = Vec::new();
         for count in pieces(scene.points) {
@@ -691,6 +716,7 @@ impl Renderer {
             view,
             WORKGROUP * POINTS_PER_INVOCATION,
             buffers.iter().map(|(buffer, count)| (buffer, *count)),
+            parts.as_ref(),
         );
         Ok(())
     }
