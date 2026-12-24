@@ -1,7 +1,8 @@
-use numpy::{PyArray2, PyArrayMethods};
+use numpy::{PyArray2, PyArrayDyn, PyArrayMethods, PyUntypedArrayMethods};
 use pyo3::{
     exceptions::{PyOSError, PyValueError},
     prelude::*,
+    types::PyDict,
 };
 use ubiquitous_umbrella::{self as core, Shape};
 
@@ -36,6 +37,26 @@ fn sample<'py, const D: usize>(
         }
     }
     Ok(array)
+}
+
+/// Reads vertices from any array or sequence of pairs.
+fn vertices_2d(vertices: &Bound<'_, PyAny>) -> PyResult<Vec<[f64; 2]>> {
+    // numpy.array makes a copy without gaps, whatever the input is.
+    let py = vertices.py();
+    let numpy = py.import("numpy")?;
+    let options = PyDict::new(py);
+    options.set_item("dtype", numpy.getattr("float64")?)?;
+    options.set_item("order", "C")?;
+    let array = numpy
+        .call_method("array", (vertices,), Some(&options))?
+        .cast_into::<PyArrayDyn<f64>>()?;
+    let array = array.try_readonly()?;
+    if !array.is_empty() && !matches!(array.shape(), [_, 2]) {
+        return Err(PyValueError::new_err(
+            "vertices must be pairs of numbers, or an array of shape (n, 2)",
+        ));
+    }
+    Ok(array.as_slice()?.as_chunks::<2>().0.to_vec())
 }
 
 /// Defines a Python class for a shape. Only the constructor is different.
@@ -136,6 +157,104 @@ shape_class! {
         #[pyo3(signature = (radius=1.0, height=1.0, center=[0.0, 0.0, 0.0]))]
         fn new(radius: f64, height: f64, center: [f64; 3]) -> PyResult<Self> {
             core::Cylinder::new(radius, height, center).map(Self).map_err(value_error)
+        }
+    }
+}
+
+shape_class! {
+    /// A tetrahedron in 3D, given by its 4 vertices. Its surface is its 4
+    /// faces.
+    Tetrahedron {
+        #[new]
+        fn new(a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]) -> PyResult<Self> {
+            core::Tetrahedron::new([a, b, c, d]).map(Self).map_err(value_error)
+        }
+    }
+}
+
+shape_class! {
+    /// A polygon in 2D, given by its vertices in order. Its surface is the
+    /// outline.
+    ///
+    /// The vertices are pairs of numbers, or an array of shape (n, 2). Do not
+    /// repeat the first vertex at the end. The polygon can be convex or not,
+    /// but its outline must not cross or touch itself.
+    Polygon {
+        #[new]
+        fn new(py: Python<'_>, vertices: &Bound<'_, PyAny>) -> PyResult<Self> {
+            let vertices = vertices_2d(vertices)?;
+            // Many vertices can take seconds, so let other threads run.
+            py.detach(|| core::Polygon::new(&vertices))
+                .map(Self)
+                .map_err(value_error)
+        }
+    }
+}
+
+shape_class! {
+    /// An ellipsoid in 3D, with its axes along x, y and z. Its interior is
+    /// the full volume.
+    Ellipsoid {
+        #[new]
+        #[pyo3(signature = (radii=[1.0, 1.0, 1.0], center=[0.0, 0.0, 0.0]))]
+        fn new(radii: [f64; 3], center: [f64; 3]) -> PyResult<Self> {
+            core::Ellipsoid::new(radii, center).map(Self).map_err(value_error)
+        }
+    }
+}
+
+shape_class! {
+    /// A torus in 3D: a tube bent into a ring around the z axis.
+    ///
+    /// The major radius goes from the center of the ring to the middle of the
+    /// tube. The minor radius is the radius of the tube. It must not be
+    /// larger than the major radius. The interior is the inside of the tube.
+    Torus {
+        #[new]
+        #[pyo3(signature = (major_radius=1.0, minor_radius=0.5, center=[0.0, 0.0, 0.0]))]
+        fn new(major_radius: f64, minor_radius: f64, center: [f64; 3]) -> PyResult<Self> {
+            core::Torus::new(major_radius, minor_radius, center).map(Self).map_err(value_error)
+        }
+    }
+}
+
+shape_class! {
+    /// A cone in 3D, with its axis along z and its tip at the top.
+    ///
+    /// Its center is at half its height, like for a cylinder. Its surface is
+    /// the side and the base disk.
+    Cone {
+        #[new]
+        #[pyo3(signature = (radius=1.0, height=1.0, center=[0.0, 0.0, 0.0]))]
+        fn new(radius: f64, height: f64, center: [f64; 3]) -> PyResult<Self> {
+            core::Cone::new(radius, height, center).map(Self).map_err(value_error)
+        }
+    }
+}
+
+shape_class! {
+    /// A capsule in 3D, with its axis along z: a cylinder with a half ball on
+    /// each end.
+    ///
+    /// The height is the length of the cylinder part only, between the two
+    /// half balls. So the total length is height + 2 * radius. The center is
+    /// in the middle.
+    Capsule {
+        #[new]
+        #[pyo3(signature = (radius=1.0, height=1.0, center=[0.0, 0.0, 0.0]))]
+        fn new(radius: f64, height: f64, center: [f64; 3]) -> PyResult<Self> {
+            core::Capsule::new(radius, height, center).map(Self).map_err(value_error)
+        }
+    }
+}
+
+shape_class! {
+    /// A flat triangle in 3D space, given by its 3 vertices. Its interior is
+    /// its area. Its surface is the outline, like for the 2D Triangle.
+    Triangle3D {
+        #[new]
+        fn new(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> PyResult<Self> {
+            core::Triangle3D::new([a, b, c]).map(Self).map_err(value_error)
         }
     }
 }
