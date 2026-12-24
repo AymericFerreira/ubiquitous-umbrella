@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from ubiquitous_umbrella import (
+    Capsule,
     Cone,
     Cuboid,
     Cylinder,
@@ -36,6 +37,7 @@ SHAPES = [
     (Ellipsoid((2.5, 0.4, 1), center=(3, -7, 11)), (0.5, -7.4, 10), (5.5, -6.6, 12)),
     (Torus(2, 0.5, center=(3, -7, 11)), (0.5, -9.5, 10.5), (5.5, -4.5, 11.5)),
     (Cone(0.8, 0.6, center=(3, -7, 11)), (2.2, -7.8, 10.7), (3.8, -6.2, 11.3)),
+    (Capsule(1, 1.5, center=(3, -7, 11)), (2, -8, 9.25), (4, -6, 12.75)),
 ]
 all_shapes = pytest.mark.parametrize(
     "shape, low, high", SHAPES, ids=lambda v: type(v).__name__ if hasattr(v, "sample_surface") else ""
@@ -105,6 +107,8 @@ def test_bad_number_of_points(shape, low, high):
         (lambda: Torus(1, 2), "minor radius"),
         (lambda: Cone(radius=0), "radius"),
         (lambda: Cone(height=-1), "height"),
+        (lambda: Capsule(radius=-1), "radius"),
+        (lambda: Capsule(height=0), "height"),
     ],
 )
 def test_bad_shapes(create, message):

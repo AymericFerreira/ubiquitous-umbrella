@@ -231,3 +231,19 @@ shape_class! {
         }
     }
 }
+
+shape_class! {
+    /// A capsule in 3D, with its axis along z: a cylinder with a half ball on
+    /// each end.
+    ///
+    /// The height is the length of the cylinder part only, between the two
+    /// half balls. So the total length is height + 2 * radius. The center is
+    /// in the middle.
+    Capsule {
+        #[new]
+        #[pyo3(signature = (radius=1.0, height=1.0, center=[0.0, 0.0, 0.0]))]
+        fn new(radius: f64, height: f64, center: [f64; 3]) -> PyResult<Self> {
+            core::Capsule::new(radius, height, center).map(Self).map_err(value_error)
+        }
+    }
+}

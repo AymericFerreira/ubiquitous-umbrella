@@ -1,6 +1,7 @@
 """Uniform random points in and on geometric shapes."""
 
 from ._core import (
+    Capsule,
     Cone,
     Cuboid,
     Cylinder,
@@ -15,6 +16,7 @@ from ._core import (
 )
 
 __all__ = [
+    "Capsule",
     "Cone",
     "Cuboid",
     "Cylinder",

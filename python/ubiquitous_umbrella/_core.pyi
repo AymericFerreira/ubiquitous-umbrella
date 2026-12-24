@@ -62,3 +62,11 @@ class Cone(_Shape):
         height: float = 1.0,
         center: Sequence[float] = (0.0, 0.0, 0.0),
     ) -> None: ...
+
+class Capsule(_Shape):
+    def __init__(
+        self,
+        radius: float = 1.0,
+        height: float = 1.0,
+        center: Sequence[float] = (0.0, 0.0, 0.0),
+    ) -> None: ...

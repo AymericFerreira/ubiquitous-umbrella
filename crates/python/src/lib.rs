@@ -7,7 +7,7 @@ mod shapes;
 mod _core {
     #[pymodule_export]
     use crate::shapes::{
-        Cone, Cuboid, Cylinder, Disk, Ellipsoid, Polygon, Rectangle, Sphere, Tetrahedron, Torus,
-        Triangle,
+        Capsule, Cone, Cuboid, Cylinder, Disk, Ellipsoid, Polygon, Rectangle, Sphere, Tetrahedron,
+        Torus, Triangle,
     };
 }

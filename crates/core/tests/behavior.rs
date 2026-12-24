@@ -1,6 +1,6 @@
 use ubiquitous_umbrella::{
-    Cone, Cuboid, Cylinder, Disk, Ellipsoid, Polygon, Rectangle, Shape, ShapeError, Sphere,
-    Tetrahedron, Torus, Triangle,
+    Capsule, Cone, Cuboid, Cylinder, Disk, Ellipsoid, Polygon, Rectangle, Shape, ShapeError,
+    Sphere, Tetrahedron, Torus, Triangle,
 };
 
 fn sphere() -> Sphere {
@@ -324,4 +324,36 @@ fn the_tip_of_a_cone_is_at_the_top() {
     assert!(points
         .iter()
         .all(|[x, y, z]| x.hypot(*y) <= (1.0 - z) / 2.0 + 1e-12));
+}
+
+#[test]
+fn bad_capsules_are_refused() {
+    for size in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        assert_eq!(
+            Capsule::new(size, 1.0, [0.0; 3]),
+            Err(ShapeError::InvalidRadius)
+        );
+        assert_eq!(
+            Capsule::new(1.0, size, [0.0; 3]),
+            Err(ShapeError::InvalidHeight)
+        );
+    }
+    assert_eq!(
+        Capsule::new(1.0, 1.0, [0.0, f64::NAN, 0.0]),
+        Err(ShapeError::InvalidCenter)
+    );
+}
+
+#[test]
+fn capsules_can_be_huge_tiny_or_thin() {
+    for (radius, height) in [
+        (8e307, 1.7e308),
+        (1e-300, 1e-300),
+        (1e300, 1e-300),
+        (1e-300, 1e300),
+    ] {
+        let capsule = Capsule::new(radius, height, [0.0; 3]).unwrap();
+        let top = height / 2.0 + radius;
+        assert_in_box(&capsule, [-radius, -radius, -top], [radius, radius, top]);
+    }
 }
