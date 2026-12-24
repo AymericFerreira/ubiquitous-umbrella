@@ -15,10 +15,6 @@ It is two things in one project:
 During my research work, I had a hard time finding how to make uniform random points in and on simple and complex shapes.
 With this project, I want to give an easy tool for many shapes, and the math to understand everything.
 
-![Umbrella](https://images.curiator.com/images/t_x/art/d765c771099e262c0232b727526e113f/sylvia-plath-the-ubiquitous-umbrella-1955.jpg)
-
-Drawing by Sylvia Plath (https://en.wikipedia.org/wiki/Sylvia_Plath)
-
 ### Install
 
 The package is not on PyPI yet, so you build it from source.
