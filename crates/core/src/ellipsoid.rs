@@ -44,6 +44,34 @@ impl Ellipsoid {
         })
     }
 
+    /// The radii along x, y and z.
+    pub fn radii(&self) -> [f64; 3] {
+        self.radii
+    }
+
+    /// The center.
+    pub fn center(&self) -> [f64; 3] {
+        self.center
+    }
+
+    /// For the GPU crate, which must make the same choices as this crate.
+    #[doc(hidden)]
+    pub fn ratios(&self) -> [f64; 3] {
+        self.ratios
+    }
+
+    /// For the GPU crate, which must make the same choices as this crate.
+    #[doc(hidden)]
+    pub fn law_limits(&self) -> [f64; 3] {
+        self.law_limits
+    }
+
+    /// For the GPU crate, which must make the same choices as this crate.
+    #[doc(hidden)]
+    pub fn mean_square(&self) -> f64 {
+        self.mean_square
+    }
+
     /// Stretches a point of the unit ball.
     #[inline]
     fn at(&self, unit: [f64; 3]) -> [f64; 3] {
