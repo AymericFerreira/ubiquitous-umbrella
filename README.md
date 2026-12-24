@@ -88,6 +88,13 @@ fn main() -> Result<(), ShapeError> {
 }
 ```
 
+### On the GPU (experimental)
+
+[`crates/gpu`](crates/gpu) makes the points of all the shapes on the graphics card.
+[`crates/viewer`](crates/viewer/README.md) shows them in a window while they are created.
+Both are Rust only, and they are not part of the Python package.
+They were tested on one computer only, with an NVIDIA card on Linux, and they can still change.
+
 ### Shapes and lessons
 
 Each lesson shows a common wrong method, why it is wrong, and the right method.
