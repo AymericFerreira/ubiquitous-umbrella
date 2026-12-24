@@ -226,7 +226,7 @@ impl Gpu {
     ) -> Result<(), Error> {
         // `allocate` made sure that the number of points fits.
         let count = points.len as u32;
-        let params = Params::new(&shape.values(), surface, count, seed, first_block)?;
+        let params = Params::new(&shape.values(surface), surface, count, seed, first_block)?;
         if count == 0 {
             return Ok(());
         }

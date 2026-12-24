@@ -1,6 +1,9 @@
 //! What the shader must know about each shape.
 
-use ubiquitous_umbrella::{Cuboid, Cylinder, Disk, Rectangle, Shape, Sphere, Triangle};
+use ubiquitous_umbrella::{
+    Capsule, Cone, Cuboid, Cylinder, Disk, Rectangle, Shape, Sphere, Tetrahedron, Torus, Triangle,
+    Triangle3D,
+};
 
 /// A shape that the GPU knows. The GPU version of each shape is written by
 /// hand, so other crates cannot add one.
@@ -12,6 +15,11 @@ impl GpuShape<2> for Triangle {}
 impl GpuShape<3> for Sphere {}
 impl GpuShape<3> for Cuboid {}
 impl GpuShape<3> for Cylinder {}
+impl GpuShape<3> for Triangle3D {}
+impl GpuShape<3> for Tetrahedron {}
+impl GpuShape<3> for Cone {}
+impl GpuShape<3> for Capsule {}
+impl GpuShape<3> for Torus {}
 
 /// One function of the shader that makes points.
 pub struct Kernel {
@@ -42,7 +50,7 @@ const fn kernel(name: &'static str, dim: u32, draws: u32) -> Kernel {
 }
 
 /// Each shape has two kernels in a row: interior, then surface.
-pub const KERNELS: [Kernel; 12] = [
+pub const KERNELS: [Kernel; 22] = [
     kernel("disk_interior", 2, 2),
     kernel("disk_surface", 2, 1),
     kernel("rectangle_interior", 2, 2),
@@ -55,17 +63,27 @@ pub const KERNELS: [Kernel; 12] = [
     kernel("cuboid_surface", 3, 4),
     kernel("cylinder_interior", 3, 3),
     kernel("cylinder_surface", 3, 4),
+    kernel("triangle_interior", 3, 2),
+    kernel("triangle_surface", 3, 2),
+    kernel("tetrahedron_interior", 3, 3),
+    kernel("tetrahedron_surface", 3, 3),
+    kernel("cone_interior", 3, 3),
+    kernel("cone_surface", 3, 3),
+    kernel("capsule_interior", 3, 4),
+    kernel("capsule_surface", 3, 3),
+    kernel("torus_interior", 3, 4),
+    kernel("torus_surface", 3, 3),
 ];
 
 /// The values of a shape, still in f64. Unused values stay 0.
 #[derive(Default)]
 pub struct Values {
     /// Limits between 0 and 1 that pick a side.
-    pub limits: [f64; 2],
+    pub limits: [f64; 3],
     /// The center, or the vertices.
     pub places: [[f64; 3]; 3],
     /// Lengths along the axes, or edges.
-    pub sizes: [[f64; 3]; 3],
+    pub sizes: [[f64; 3]; 5],
 }
 
 /// This trait is public, but its module is not, so it stays inside the crate.
@@ -73,25 +91,40 @@ pub trait Describe {
     /// Index of the interior kernel in [`KERNELS`].
     const FIRST_KERNEL: usize;
 
-    fn values(&self) -> Values;
+    /// The values that the interior or the surface needs.
+    fn values(&self, surface: bool) -> Values;
 }
 
 fn flat([x, y]: [f64; 2]) -> [f64; 3] {
     [x, y, 0.0]
 }
 
-fn centered(center: [f64; 3], size: [f64; 3], limits: [f64; 2]) -> Values {
+fn centered(center: [f64; 3], size: [f64; 3], [a, b]: [f64; 2]) -> Values {
     Values {
-        limits,
+        limits: [a, b, 0.0],
         places: [center, [0.0; 3], [0.0; 3]],
-        sizes: [size, [0.0; 3], [0.0; 3]],
+        sizes: [size, [0.0; 3], [0.0; 3], [0.0; 3], [0.0; 3]],
+    }
+}
+
+/// The way from one vertex to another.
+fn edge(from: [f64; 3], to: [f64; 3]) -> [f64; 3] {
+    [0, 1, 2].map(|i| to[i] - from[i])
+}
+
+fn triangle(vertices: [[f64; 3]; 3], [a, b]: [f64; 2]) -> Values {
+    let [p, q, r] = vertices;
+    Values {
+        limits: [a, b, 0.0],
+        places: vertices,
+        sizes: [edge(p, q), edge(q, r), edge(r, p), [0.0; 3], [0.0; 3]],
     }
 }
 
 impl Describe for Disk {
     const FIRST_KERNEL: usize = 0;
 
-    fn values(&self) -> Values {
+    fn values(&self, _surface: bool) -> Values {
         centered(flat(self.center()), [self.radius(); 3], [0.0; 2])
     }
 }
@@ -99,7 +132,7 @@ impl Describe for Disk {
 impl Describe for Rectangle {
     const FIRST_KERNEL: usize = 2;
 
-    fn values(&self) -> Values {
+    fn values(&self, _surface: bool) -> Values {
         centered(
             flat(self.center()),
             flat(self.size()),
@@ -111,24 +144,15 @@ impl Describe for Rectangle {
 impl Describe for Triangle {
     const FIRST_KERNEL: usize = 4;
 
-    fn values(&self) -> Values {
-        let v = self.vertices();
-        let edge = |i: usize| {
-            let (from, to) = (v[i], v[(i + 1) % 3]);
-            [to[0] - from[0], to[1] - from[1], 0.0]
-        };
-        Values {
-            limits: self.edge_limits(),
-            places: v.map(flat),
-            sizes: [edge(0), edge(1), edge(2)],
-        }
+    fn values(&self, _surface: bool) -> Values {
+        triangle(self.vertices().map(flat), self.edge_limits())
     }
 }
 
 impl Describe for Sphere {
     const FIRST_KERNEL: usize = 6;
 
-    fn values(&self) -> Values {
+    fn values(&self, _surface: bool) -> Values {
         centered(self.center(), [self.radius(); 3], [0.0; 2])
     }
 }
@@ -136,7 +160,7 @@ impl Describe for Sphere {
 impl Describe for Cuboid {
     const FIRST_KERNEL: usize = 8;
 
-    fn values(&self) -> Values {
+    fn values(&self, _surface: bool) -> Values {
         centered(self.center(), self.size(), self.face_limits())
     }
 }
@@ -144,8 +168,63 @@ impl Describe for Cuboid {
 impl Describe for Cylinder {
     const FIRST_KERNEL: usize = 10;
 
-    fn values(&self) -> Values {
+    fn values(&self, _surface: bool) -> Values {
         let size = [self.radius(), self.radius(), self.height()];
         centered(self.center(), size, [self.side(), 0.0])
+    }
+}
+
+impl Describe for Triangle3D {
+    const FIRST_KERNEL: usize = 12;
+
+    fn values(&self, _surface: bool) -> Values {
+        let [a, b, _] = self.edge_limits();
+        triangle(self.vertices(), [a, b])
+    }
+}
+
+impl Describe for Tetrahedron {
+    const FIRST_KERNEL: usize = 14;
+
+    fn values(&self, _surface: bool) -> Values {
+        let [a, b, c, d] = self.vertices();
+        let [first, second, third, _] = self.face_limits();
+        Values {
+            limits: [first, second, third],
+            places: [a, b, [0.0; 3]],
+            sizes: [edge(a, b), edge(a, c), edge(a, d), edge(b, c), edge(b, d)],
+        }
+    }
+}
+
+impl Describe for Cone {
+    const FIRST_KERNEL: usize = 16;
+
+    fn values(&self, _surface: bool) -> Values {
+        let size = [self.radius(), self.radius(), self.height()];
+        centered(self.center(), size, [self.side(), 0.0])
+    }
+}
+
+impl Describe for Capsule {
+    const FIRST_KERNEL: usize = 18;
+
+    fn values(&self, surface: bool) -> Values {
+        let size = [self.radius(), self.radius(), self.height()];
+        let limit = if surface {
+            self.cylinder_surface()
+        } else {
+            self.cylinder_volume()
+        };
+        centered(self.center(), size, [limit, 0.0])
+    }
+}
+
+impl Describe for Torus {
+    const FIRST_KERNEL: usize = 20;
+
+    fn values(&self, _surface: bool) -> Values {
+        let (major, minor) = (self.major_radius(), self.minor_radius());
+        centered(self.center(), [major, minor, minor / major], [0.0; 2])
     }
 }

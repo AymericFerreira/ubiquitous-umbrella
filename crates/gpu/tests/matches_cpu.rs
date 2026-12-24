@@ -3,9 +3,16 @@
 //! Without a GPU, these tests say so and pass. Set `UMBRELLA_REQUIRE_GPU=1`
 //! to make them fail instead. Run with `--nocapture` to see the differences.
 
-use std::sync::OnceLock;
+use std::{f64::consts::TAU, sync::OnceLock};
 
-use ubiquitous_umbrella::{Cuboid, Cylinder, Disk, Rectangle, Shape, Sphere, Triangle, BLOCK};
+use rand_chacha::{
+    rand_core::{Rng, SeedableRng},
+    ChaCha8Rng,
+};
+use ubiquitous_umbrella::{
+    Capsule, Cone, Cuboid, Cylinder, Disk, Rectangle, Shape, Sphere, Tetrahedron, Torus, Triangle,
+    Triangle3D, BLOCK,
+};
 use ubiquitous_umbrella_gpu::{Error, Gpu, GpuShape};
 
 /// Allowed error of the point relative to the center, in units of
@@ -31,30 +38,75 @@ fn gpu() -> Option<&'static Gpu> {
     .as_ref()
 }
 
-/// Returns the largest difference in one coordinate. It fails when a
-/// difference is above `TOLERANCE` steps of `f32::EPSILON * size`, plus the
-/// half step that writing the coordinate as f32 costs.
+/// Tells if all the coordinates are right. A difference may be `TOLERANCE`
+/// steps of `f32::EPSILON * size`, plus the half step that writing the
+/// coordinate as f32 costs.
+fn is_close<const D: usize>(gpu: &[f32; D], cpu: &[f64; D], size: f64) -> bool {
+    (0..D).all(|axis| {
+        let allowed = f64::from(f32::EPSILON) * (TOLERANCE * size + 0.5 * cpu[axis].abs());
+        (f64::from(gpu[axis]) - cpu[axis]).abs() <= allowed
+    })
+}
+
+/// Returns the largest difference in one coordinate. It fails when a point is
+/// not close.
 fn compare<const D: usize>(gpu: &[[f32; D]], cpu: &[[f64; D]], size: f64) -> Result<f64, String> {
+    compare_or(gpu, cpu, size, |_| Vec::new()).map(|(largest, _)| largest)
+}
+
+/// Like `compare`, for a shape with choices that are not exact. `others(i)`
+/// gives the other right places of point `i`, when a choice was almost equal.
+/// Also returns how many points are at such a place.
+fn compare_or<const D: usize>(
+    gpu: &[[f32; D]],
+    cpu: &[[f64; D]],
+    size: f64,
+    others: impl Fn(usize) -> Vec<[f64; D]>,
+) -> Result<(f64, usize), String> {
     if gpu.len() != cpu.len() {
         return Err(format!("{} points, not {}", gpu.len(), cpu.len()));
     }
-    let unit = f64::from(f32::EPSILON);
-    let mut largest = 0.0f64;
+    let (mut largest, mut changed) = (0.0f64, 0);
     for (i, (g, c)) in gpu.iter().zip(cpu).enumerate() {
-        for axis in 0..D {
-            let difference = (f64::from(g[axis]) - c[axis]).abs();
-            let allowed = unit * (TOLERANCE * size + 0.5 * c[axis].abs());
-            if difference.is_nan() || difference > allowed {
+        if !is_close(g, c, size) {
+            if !others(i).iter().any(|other| is_close(g, other, size)) {
                 return Err(format!("point {i}: GPU {g:?}, CPU {c:?}"));
             }
-            largest = largest.max(difference);
+            changed += 1;
+            continue;
+        }
+        for axis in 0..D {
+            largest = largest.max((f64::from(g[axis]) - c[axis]).abs());
         }
     }
-    Ok(largest)
+    Ok((largest, changed))
 }
 
+/// A choice is almost equal when its two sides are closer than this. The f32
+/// side has a few roundings.
+const MARGIN: f64 = 4.0 * f32::EPSILON as f64;
+
+/// The numbers of the random stream of a point, from 0 to 1. This does not
+/// use the code of the crates that are tested.
+fn numbers(seed: u64, surface: bool, point: usize, per_point: usize) -> impl FnMut() -> f64 {
+    let mut rng = ChaCha8Rng::seed_from_u64(seed);
+    rng.set_stream((point / BLOCK) as u64 + if surface { 1 << 63 } else { 0 });
+    rng.set_word_pos(2 * (point % BLOCK * per_point) as u128);
+    move || (rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64
+}
 /// `size` is the largest distance between two points of the shape, or less.
 fn check<const D: usize>(name: &str, shape: &impl GpuShape<D>, size: f64) {
+    check_or(name, shape, size, |_, _, _| Vec::new());
+}
+
+/// Like `check`. See `compare_or` for `others`, which also gets the seed and
+/// true for the surface.
+fn check_or<const D: usize>(
+    name: &str,
+    shape: &impl GpuShape<D>,
+    size: f64,
+    others: impl Fn(u64, bool, usize) -> Vec<[f64; D]>,
+) {
     let Some(gpu) = gpu() else { return };
     let requests = [
         (0, 1),
@@ -70,6 +122,7 @@ fn check<const D: usize>(name: &str, shape: &impl GpuShape<D>, size: f64) {
         (3_000_001, 42),
     ];
     let mut largest = [0.0f64; 2];
+    let (mut points_made, mut changed) = (0, 0);
     for (n, seed) in requests {
         let inside = gpu.sample_interior(shape, n, seed).unwrap();
         let on_surface = gpu.sample_surface(shape, n, seed).unwrap();
@@ -78,15 +131,28 @@ fn check<const D: usize>(name: &str, shape: &impl GpuShape<D>, size: f64) {
             (on_surface, shape.sample_surface(n, seed)),
         ];
         for (i, (points, cpu)) in pairs.into_iter().enumerate() {
-            let error = compare(&gpu.read(&points).unwrap(), &cpu, size)
+            let points = gpu.read(&points).unwrap();
+            let (error, others) = compare_or(&points, &cpu, size, |p| others(seed, i == 1, p))
                 .unwrap_or_else(|e| panic!("{name}, kind {i}, n {n}, seed {seed}: {e}"));
             largest[i] = largest[i].max(error);
+            points_made += n;
+            changed += others;
         }
     }
     println!(
-        "{name}: largest difference {:.2e} interior, {:.2e} surface",
-        largest[0], largest[1]
+        "{name}: largest difference {:.2} interior, {:.2} surface, in EPSILON * size. \
+        {changed} of {points_made} points at another right place",
+        largest[0] / size / f64::from(f32::EPSILON),
+        largest[1] / size / f64::from(f32::EPSILON),
     );
+    check_changed(changed, points_made);
+}
+
+/// About `MARGIN` of all the points have a choice that is almost equal. So
+/// more changes than that would be an error in the shader.
+fn check_changed(changed: usize, points: usize) {
+    let limit = 3.0 + points as f64 * MARGIN;
+    assert!((changed as f64) < limit, "{changed} of {points} changed");
 }
 
 #[test]
@@ -132,6 +198,88 @@ fn cylinder() {
     check("cylinder", &shape, 1.5);
     let shape = Cylinder::new(0.2, 6.0, [-9.9, 80.8, 700.7]).unwrap();
     check("far cylinder", &shape, 6.0);
+}
+
+#[test]
+fn triangle3d() {
+    let shape = Triangle3D::new([[0.0; 3], [4.0, 0.0, 1.0], [1.0, 3.0, 2.0]]).unwrap();
+    check("triangle in 3D", &shape, 4.0);
+    let vertices = [
+        [100.1, 7.0, -900.3],
+        [100.2, 9.3, -900.1],
+        [97.4, 7.1, -901.0],
+    ];
+    let shape = Triangle3D::new(vertices).unwrap();
+    check("far triangle in 3D", &shape, 3.5);
+}
+
+#[test]
+fn tetrahedron() {
+    let vertices = [[0.0; 3], [4.0, 0.0, 0.0], [0.0, 3.0, 0.0], [0.0, 0.0, 1.0]];
+    check("tetrahedron", &Tetrahedron::new(vertices).unwrap(), 4.0);
+    // All the faces have another area, and no edge is along an axis.
+    let vertices = [
+        [-70.3, 5000.1, 1.1],
+        [-70.9, 5002.3, 1.4],
+        [-68.2, 5000.7, 0.2],
+        [-69.9, 5000.4, 3.3],
+    ];
+    check("far tetrahedron", &Tetrahedron::new(vertices).unwrap(), 3.5);
+}
+
+#[test]
+fn cone() {
+    check("cone", &Cone::new(1.0, 2.0, [0.0; 3]).unwrap(), 2.0);
+    let shape = Cone::new(3.0, 0.2, [-9.9, 80.8, 700.7]).unwrap();
+    check("far cone", &shape, 3.0);
+}
+
+#[test]
+fn capsule() {
+    check("capsule", &Capsule::new(1.0, 3.0, [0.0; 3]).unwrap(), 3.0);
+    let shape = Capsule::new(2.0, 0.1, [5000.5, -1.1, 3.3]).unwrap();
+    check("far capsule", &shape, 2.0);
+}
+
+/// The mirror place of a point, if its choice was almost equal.
+fn mirror(
+    (major, minor): (f64, f64),
+    center: [f64; 3],
+) -> impl Fn(u64, bool, usize) -> Vec<[f64; 3]> {
+    move |seed, surface, point| {
+        let mut next = numbers(seed, surface, point, if surface { 3 } else { 4 });
+        let r = if surface {
+            minor
+        } else {
+            minor * next().sqrt()
+        };
+        let (up, out) = (TAU * next()).sin_cos();
+        let (choice, limit) = (2.0 * next() - 1.0, r * out / major);
+        if (choice - limit).abs() > MARGIN {
+            return Vec::new();
+        }
+        // The CPU goes to the mirror place when choice >= limit.
+        let out = if choice >= limit { r * out } else { -r * out };
+        let (sin, cos) = (TAU * next()).sin_cos();
+        vec![[
+            center[0] + (major + out) * cos,
+            center[1] + (major + out) * sin,
+            center[2] + r * up,
+        ]]
+    }
+}
+
+#[test]
+fn torus() {
+    let (radii, center) = ((1.5, 1.0), [0.0; 3]);
+    let shape = Torus::new(radii.0, radii.1, center).unwrap();
+    check_or("torus", &shape, 2.5, mirror(radii, center));
+    let (radii, center) = ((0.7, 0.7), [-9.9, 80.8, 700.7]);
+    let shape = Torus::new(radii.0, radii.1, center).unwrap();
+    check_or("far torus", &shape, 1.4, mirror(radii, center));
+    let radii = (100.0, 0.01);
+    let shape = Torus::new(radii.0, radii.1, [0.0; 3]).unwrap();
+    check_or("thin torus", &shape, 100.0, mirror(radii, [0.0; 3]));
 }
 
 /// Skipping blocks must give the later points of one long request.
@@ -195,6 +343,26 @@ fn choices_are_exact() {
         let b = compare(&gpu.read(&points).unwrap(), &cpu, 3.3).unwrap();
         println!("largest difference {a:.2e} triangle, {b:.2e} cuboid");
     }
+}
+
+/// Long enough to see choices that are almost equal, and to count them.
+#[test]
+#[ignore = "slow, and needs 2 GB of memory: run it with --release"]
+fn almost_equal_choices_are_rare() {
+    let Some(gpu) = gpu() else { return };
+    const N: usize = 50_000_000;
+    let radii = (1.5, 1.0);
+    let torus = Torus::new(radii.0, radii.1, [0.0; 3]).unwrap();
+    let mut changed = 0;
+    for seed in 0..4 {
+        let points = gpu.sample_surface(&torus, N, seed).unwrap();
+        let points = gpu.read(&points).unwrap();
+        let others = |i| mirror(radii, [0.0; 3])(seed, true, i);
+        let cpu = torus.sample_surface(N, seed);
+        changed += compare_or(&points, &cpu, 2.5, others).unwrap().1;
+    }
+    println!("torus: {changed} of {} points at the mirror place", 4 * N);
+    check_changed(changed, 4 * N);
 }
 
 /// The other tests prove nothing if the comparison accepts wrong points.

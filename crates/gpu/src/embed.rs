@@ -29,6 +29,6 @@ pub fn params<const D: usize>(
     seed: u64,
     first_block: u64,
 ) -> Result<Vec<u8>, Error> {
-    let params = Params::new(&shape.values(), surface, count, seed, first_block)?;
+    let params = Params::new(&shape.values(surface), surface, count, seed, first_block)?;
     Ok(bytemuck::bytes_of(&params).to_vec())
 }
