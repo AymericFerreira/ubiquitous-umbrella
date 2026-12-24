@@ -3,7 +3,10 @@
 //! Without a GPU, these tests say so and pass. Set `UMBRELLA_REQUIRE_GPU=1`
 //! to make them fail instead. Run with `--nocapture` to see the differences.
 
-use std::{f64::consts::TAU, sync::OnceLock};
+use std::{
+    f64::consts::TAU,
+    sync::{Arc, Mutex, PoisonError, Weak},
+};
 
 use rand_chacha::{
     rand_core::{Rng, SeedableRng},
@@ -22,11 +25,22 @@ use ubiquitous_umbrella_gpu::{Error, Gpu, GpuShape};
 /// cube root, two products, the ring, the sine and the final sum.
 const TOLERANCE: f64 = 4.0;
 
-fn gpu() -> Option<&'static Gpu> {
-    static GPU: OnceLock<Option<Gpu>> = OnceLock::new();
-    GPU.get_or_init(|| match Gpu::new() {
+/// One GPU for the tests that run at the same time.
+///
+/// The last test drops it. A GPU in a plain `static` is never dropped, and then
+/// the NVIDIA driver can crash at the end of the program: it may still compile
+/// shaders in its own thread.
+fn gpu() -> Option<Arc<Gpu>> {
+    static SHARED: Mutex<Weak<Gpu>> = Mutex::new(Weak::new());
+    let mut shared = SHARED.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(gpu) = shared.upgrade() {
+        return Some(gpu);
+    }
+    match Gpu::new() {
         Ok(gpu) => {
             println!("GPU: {}", gpu.device().adapter_info().name);
+            let gpu = Arc::new(gpu);
+            *shared = Arc::downgrade(&gpu);
             Some(gpu)
         }
         Err(Error::NoGpu(why)) if std::env::var_os("UMBRELLA_REQUIRE_GPU").is_none() => {
@@ -34,8 +48,7 @@ fn gpu() -> Option<&'static Gpu> {
             None
         }
         Err(e) => panic!("{e}"),
-    })
-    .as_ref()
+    }
 }
 
 /// Tells if all the coordinates are right. A difference may be `TOLERANCE`

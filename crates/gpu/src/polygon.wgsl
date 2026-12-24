@@ -14,25 +14,36 @@ struct Part {
 
 @group(0) @binding(2) var<storage, read> parts: array<Part>;
 
-// The first part with a limit above u. The last limit is above all the draws.
-fn find_part(u: vec2u) -> u32 {
-    var start = 0u;
+// The part of each point: the first one with a limit above its first draw. The
+// last limit is above all the draws.
+var<private> chosen: array<u32, POINTS>;
+
+// Searches for all the points at once. One search after the other, inside
+// `point`, takes 3 times longer: the driver then keeps the draws in slow
+// memory.
+fn prepare(stream: vec2u, first: u32) {
+    for (var i = 0u; i < POINTS; i++) {
+        chosen[i] = 0u;
+    }
     // Halves the parts that are left, at most 32 times.
-    for (var left = arrayLength(&parts); left > 1u;) {
+    var left = arrayLength(&parts);
+    while left > 1u {
         let half = left / 2u;
-        start += select(half, 0u, is_below(u, parts[start + half - 1u].limit));
+        for (var i = 0u; i < POINTS; i++) {
+            let limit = parts[chosen[i] + half - 1u].limit;
+            chosen[i] += select(half, 0u, is_below(draws[i * DRAWS], limit));
+        }
         left -= half;
     }
-    return start;
 }
 
 fn polygon_interior(i: u32) -> vec3f {
-    let part = parts[find_part(draws[i])];
+    let part = parts[chosen[i / DRAWS]];
     let shares = triangle_shares(i + 1u);
     return vec3f(part.high + (part.low + shares.x * part.first + shares.y * part.second), 0.0);
 }
 
 fn polygon_surface(i: u32) -> vec3f {
-    let part = parts[find_part(draws[i])];
+    let part = parts[chosen[i / DRAWS]];
     return vec3f(part.high + (part.low + unit(draws[i + 1u]) * part.first), 0.0);
 }

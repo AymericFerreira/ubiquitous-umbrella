@@ -3,7 +3,10 @@
 //! Without a GPU, these tests say so and pass. Set `UMBRELLA_REQUIRE_GPU=1`
 //! to make them fail instead.
 
-use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+use std::{
+    ops::{Deref, DerefMut},
+    sync::{Mutex, MutexGuard, PoisonError},
+};
 
 use ubiquitous_umbrella::{Cylinder, Shape, BLOCK};
 use umbrella_viewer::{
@@ -16,11 +19,35 @@ use umbrella_viewer::{
 const SIZE: [u32; 2] = [641, 401];
 const POINTS: u64 = 60 * BLOCK as u64;
 
-/// One renderer for all the tests, one test at a time.
-fn renderer() -> Option<MutexGuard<'static, Renderer>> {
-    static RENDERER: OnceLock<Option<Mutex<Renderer>>> = OnceLock::new();
-    let shared = RENDERER.get_or_init(|| match Renderer::offscreen() {
-        Ok(renderer) => Some(Mutex::new(renderer)),
+/// The renderer, for one test at a time. It is dropped after each test,
+/// because the NVIDIA driver can crash when a program ends with a GPU in use.
+struct Turn {
+    renderer: Renderer,
+    _turn: MutexGuard<'static, ()>,
+}
+
+impl Deref for Turn {
+    type Target = Renderer;
+
+    fn deref(&self) -> &Renderer {
+        &self.renderer
+    }
+}
+
+impl DerefMut for Turn {
+    fn deref_mut(&mut self) -> &mut Renderer {
+        &mut self.renderer
+    }
+}
+
+fn renderer() -> Option<Turn> {
+    static TURN: Mutex<()> = Mutex::new(());
+    let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    match Renderer::offscreen() {
+        Ok(renderer) => Some(Turn {
+            renderer,
+            _turn: turn,
+        }),
         Err(Error::Gpu(ubiquitous_umbrella_gpu::Error::NoGpu(why)))
             if std::env::var_os("UMBRELLA_REQUIRE_GPU").is_none() =>
         {
@@ -28,9 +55,7 @@ fn renderer() -> Option<MutexGuard<'static, Renderer>> {
             None
         }
         Err(e) => panic!("{e}"),
-    });
-    let shared = shared.as_ref()?;
-    Some(shared.lock().unwrap_or_else(PoisonError::into_inner))
+    }
 }
 
 fn scene(shape: ShapeName, mode: Mode, draw: Draw) -> Scene {

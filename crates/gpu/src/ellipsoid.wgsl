@@ -40,24 +40,16 @@ fn prepare(stream: vec2u, first: u32) {
         let at = i * DRAWS;
         found[i] = candidate(draws[at], draws[at + 1u], draws[at + 2u], draws[at + 3u]);
     }
-    // The other points go on far away in the stream, like on the CPU. All of
-    // them share one loop. Then a group of invocations waits less often for
-    // its slowest one.
-    var i = 0u;
-    var block = 0u;
-    while i < POINTS {
-        if found[i].w == 1.0 {
-            i++;
-            block = 0u;
-            continue;
+    // The other points go on far away in the stream, like on the CPU. That
+    // place starts with the draws that are used up to the end of the point.
+    for (var i = 0u; i < POINTS; i++) {
+        for (var block = 0u; found[i].w == 0.0; block++) {
+            chacha8(vec4u(block, (first + i + 1u) * DRAWS, stream), 0u);
+            found[i] = candidate(draws[0], draws[1], draws[2], draws[3]);
+            if found[i].w == 0.0 {
+                found[i] = candidate(draws[4], draws[5], draws[6], draws[7]);
+            }
         }
-        // The CPU starts at the draws that are used up to the end of the point.
-        chacha8(vec4u(block, (first + i + 1u) * DRAWS, stream), 0u);
-        found[i] = candidate(draws[0], draws[1], draws[2], draws[3]);
-        if found[i].w == 0.0 {
-            found[i] = candidate(draws[4], draws[5], draws[6], draws[7]);
-        }
-        block++;
     }
 }
 

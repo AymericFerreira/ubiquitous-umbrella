@@ -71,10 +71,7 @@ const fn kernel(name: &'static str, dim: u32, draws: u32) -> Kernel {
 
 const fn polygon(name: &'static str, draws: u32) -> Kernel {
     Kernel {
-        extra: concat!(
-            "fn prepare(stream: vec2u, first: u32) {}\n",
-            include_str!("polygon.wgsl")
-        ),
+        extra: include_str!("polygon.wgsl"),
         ..kernel(name, 2, draws)
     }
 }
