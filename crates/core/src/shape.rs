@@ -79,6 +79,10 @@ fn fill<const D: usize>(
 pub enum ShapeError {
     /// The radius is zero, negative, infinite or not a number.
     InvalidRadius,
+    /// A radius is zero, negative, infinite or not a number.
+    InvalidRadii,
+    /// The minor radius of a torus is larger than its major radius.
+    MinorRadiusTooLarge,
     /// The height is zero, negative, infinite or not a number.
     InvalidHeight,
     /// A size is zero, negative, infinite or not a number.
@@ -89,17 +93,38 @@ pub enum ShapeError {
     InvalidVertex,
     /// The 3 vertices of a triangle are on one line.
     FlatTriangle,
+    /// The 4 vertices of a tetrahedron are in one plane.
+    FlatTetrahedron,
+    /// A polygon has fewer than 3 vertices.
+    TooFewVertices,
+    /// The area of a polygon is zero: its vertices are on one line.
+    FlatPolygon,
+    /// The outline of a polygon crosses or touches itself, or repeats a
+    /// vertex.
+    SelfIntersectingPolygon,
 }
 
 impl fmt::Display for ShapeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::InvalidRadius => "radius must be a finite number greater than 0",
+            Self::InvalidRadii => "radii must contain only finite numbers greater than 0",
+            Self::MinorRadiusTooLarge => {
+                "the minor radius of a torus must not be larger than its major radius"
+            }
             Self::InvalidHeight => "height must be a finite number greater than 0",
             Self::InvalidSize => "size must contain only finite numbers greater than 0",
             Self::InvalidCenter => "center must contain only finite numbers",
             Self::InvalidVertex => "vertices must contain only finite numbers",
             Self::FlatTriangle => "the 3 vertices of a triangle must not be on one line",
+            Self::FlatTetrahedron => "the 4 vertices of a tetrahedron must not be in one plane",
+            Self::TooFewVertices => "a polygon must have at least 3 vertices",
+            Self::FlatPolygon => {
+                "the area of a polygon must not be zero: its vertices are on one line"
+            }
+            Self::SelfIntersectingPolygon => {
+                "the outline of a polygon must not cross or touch itself, or repeat a vertex"
+            }
         })
     }
 }
@@ -123,6 +148,14 @@ pub(crate) fn check_radius(radius: f64) -> Result<(), ShapeError> {
         Ok(())
     } else {
         Err(ShapeError::InvalidRadius)
+    }
+}
+
+pub(crate) fn check_radii(radii: &[f64]) -> Result<(), ShapeError> {
+    if radii.iter().all(|r| is_length(*r)) {
+        Ok(())
+    } else {
+        Err(ShapeError::InvalidRadii)
     }
 }
 

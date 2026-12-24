@@ -1,4 +1,7 @@
-use ubiquitous_umbrella::{Cuboid, Cylinder, Disk, Rectangle, Shape, ShapeError, Sphere, Triangle};
+use ubiquitous_umbrella::{
+    Capsule, Cone, Cuboid, Cylinder, Disk, Ellipsoid, Polygon, Rectangle, Shape, ShapeError,
+    Sphere, Tetrahedron, Torus, Triangle, Triangle3D,
+};
 
 fn sphere() -> Sphere {
     Sphere::new(2.0, [1.0, 2.0, 3.0]).unwrap()
@@ -91,4 +94,298 @@ fn bad_values_are_refused() {
         Cylinder::new(1.0, 0.0, [0.0; 3]),
         Err(ShapeError::InvalidHeight)
     );
+}
+
+/// Checks that all the points are finite and between two corners.
+fn assert_in_box<const D: usize>(shape: &impl Shape<D>, low: [f64; D], high: [f64; D]) {
+    for points in [
+        shape.sample_interior(1000, 7),
+        shape.sample_surface(1000, 7),
+    ] {
+        for p in points {
+            assert!(
+                (0..D).all(|i| low[i] <= p[i] && p[i] <= high[i]),
+                "{p:?} is outside"
+            );
+        }
+    }
+}
+
+#[test]
+fn flat_tetrahedrons_are_refused() {
+    for flat in [
+        [[1.0; 3]; 4],
+        [[0.1; 3], [0.2; 3], [0.7; 3], [0.9; 3]],
+        [
+            [0.0, 0.0, 0.3],
+            [1.0, 0.0, 0.3],
+            [0.0, 1.0, 0.3],
+            [1.0, 1.0, 0.3],
+        ],
+    ] {
+        assert_eq!(Tetrahedron::new(flat), Err(ShapeError::FlatTetrahedron));
+    }
+    let mut vertices = [[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    vertices[2][1] = f64::INFINITY;
+    assert_eq!(Tetrahedron::new(vertices), Err(ShapeError::InvalidVertex));
+}
+
+#[test]
+fn tetrahedrons_can_be_huge_tiny_or_thin() {
+    for size in [1.7e308, 1e-300] {
+        let vertices = [
+            [-size, -size, -size],
+            [size, size, -size],
+            [size, -size, size],
+            [-size, size, size],
+        ];
+        let tetrahedron = Tetrahedron::new(vertices).unwrap();
+        assert_in_box(&tetrahedron, [-size; 3], [size; 3]);
+    }
+    let needle = [
+        [0.0; 3],
+        [1.0, 0.0, 0.0],
+        [0.0, 1e-9, 0.0],
+        [0.0, 0.0, 1e-9],
+    ];
+    assert_in_box(
+        &Tetrahedron::new(needle).unwrap(),
+        [0.0; 3],
+        [1.0, 1e-9, 1e-9],
+    );
+}
+
+#[test]
+fn bad_polygons_are_refused() {
+    let square = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+    for n in 0..3 {
+        assert_eq!(Polygon::new(&square[..n]), Err(ShapeError::TooFewVertices));
+    }
+    let mut infinite = square;
+    infinite[1][0] = f64::INFINITY;
+    assert_eq!(Polygon::new(&infinite), Err(ShapeError::InvalidVertex));
+
+    let same = vec![[1.0; 2]; 4];
+    let on_one_line = [0.1, 0.9, 0.2, 0.7].map(|v| [v, v]).to_vec();
+    for flat in [same, on_one_line] {
+        assert_eq!(Polygon::new(&flat), Err(ShapeError::FlatPolygon));
+    }
+
+    let crossed = vec![[0.0, 0.0], [1.0, 1.0], [1.0, 0.0], [0.0, 1.0]];
+    let first_vertex_at_the_end = [&square[..], &square[..1]].concat();
+    let vertex_twice_in_a_row = [&square[..2], &square[1..]].concat();
+    let vertex_on_an_edge = [&square[..], &[[0.5, 0.0]]].concat();
+    let vertex_on_a_vertex = [&square[..], &[[0.5, 0.5], [1.0, 0.0], [0.4, 0.5]]].concat();
+    let spike = [&square[..2], &[[2.0, 0.0], [1.0, 0.0]], &square[2..]].concat();
+    let spike_back = [&square[..2], &[[0.5, 0.0]], &square[2..]].concat();
+    for bad in [
+        crossed,
+        first_vertex_at_the_end,
+        vertex_twice_in_a_row,
+        vertex_on_an_edge,
+        vertex_on_a_vertex,
+        spike,
+        spike_back,
+    ] {
+        assert_eq!(
+            Polygon::new(&bad),
+            Err(ShapeError::SelfIntersectingPolygon),
+            "{bad:?}"
+        );
+    }
+}
+
+#[test]
+fn polygons_can_be_huge_or_tiny() {
+    for size in [1.7e308, 1e-300] {
+        let arrow = [[-size, -size], [size, 0.0], [-size, size], [0.0, 0.0]];
+        assert_in_box(&Polygon::new(&arrow).unwrap(), [-size; 2], [size; 2]);
+    }
+}
+
+#[test]
+fn polygons_can_have_vertices_on_straight_sides() {
+    // -0 and 0 are the same place, but not the same bits.
+    let square = [
+        [0.0, 0.0],
+        [0.5, 0.0],
+        [1.0, 0.0],
+        [1.0, 1.0],
+        [0.0, 1.0],
+        [-0.0, 0.7],
+        [-0.0, 0.2],
+    ];
+    for start in 0..square.len() {
+        let mut square = square;
+        square.rotate_left(start);
+        assert_in_box(&Polygon::new(&square).unwrap(), [0.0; 2], [1.0; 2]);
+        square.reverse();
+        assert_in_box(&Polygon::new(&square).unwrap(), [0.0; 2], [1.0; 2]);
+    }
+}
+
+#[test]
+fn bad_ellipsoids_are_refused() {
+    for radius in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        for axis in 0..3 {
+            let mut radii = [1.0; 3];
+            radii[axis] = radius;
+            assert_eq!(
+                Ellipsoid::new(radii, [0.0; 3]),
+                Err(ShapeError::InvalidRadii)
+            );
+        }
+    }
+    assert_eq!(
+        Ellipsoid::new([1.0; 3], [0.0, f64::NAN, 0.0]),
+        Err(ShapeError::InvalidCenter)
+    );
+}
+
+#[test]
+fn ellipsoids_can_be_huge_tiny_or_thin() {
+    for radii in [
+        [1.7e308; 3],
+        [1e-300; 3],
+        [1e300, 1e-300, 1.0],
+        [1e-300, 1e-300, 1e300],
+    ] {
+        let ellipsoid = Ellipsoid::new(radii, [0.0; 3]).unwrap();
+        assert_in_box(&ellipsoid, radii.map(|r| -r), radii);
+    }
+}
+
+#[test]
+fn bad_toruses_are_refused() {
+    for radius in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        for (major, minor) in [(radius, 1.0), (1.0, radius)] {
+            assert_eq!(
+                Torus::new(major, minor, [0.0; 3]),
+                Err(ShapeError::InvalidRadius)
+            );
+        }
+    }
+    assert_eq!(
+        Torus::new(1.0, 1.1, [0.0; 3]),
+        Err(ShapeError::MinorRadiusTooLarge)
+    );
+    assert_eq!(
+        Torus::new(1.0, 0.5, [f64::NAN, 0.0, 0.0]),
+        Err(ShapeError::InvalidCenter)
+    );
+}
+
+#[test]
+fn toruses_can_be_huge_tiny_or_thin() {
+    for (major, minor) in [(8e307, 8e307), (1e-300, 1e-300), (1e300, 1e-300)] {
+        let torus = Torus::new(major, minor, [0.0; 3]).unwrap();
+        let wide = major + minor;
+        assert_in_box(&torus, [-wide, -wide, -minor], [wide, wide, minor]);
+    }
+}
+
+#[test]
+fn bad_cones_are_refused() {
+    for size in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        assert_eq!(
+            Cone::new(size, 1.0, [0.0; 3]),
+            Err(ShapeError::InvalidRadius)
+        );
+        assert_eq!(
+            Cone::new(1.0, size, [0.0; 3]),
+            Err(ShapeError::InvalidHeight)
+        );
+    }
+    assert_eq!(
+        Cone::new(1.0, 1.0, [0.0, 0.0, f64::INFINITY]),
+        Err(ShapeError::InvalidCenter)
+    );
+}
+
+#[test]
+fn cones_can_be_huge_tiny_or_thin() {
+    for (radius, height) in [
+        (1.7e308, 1.7e308),
+        (1e-300, 1e-300),
+        (1e300, 1e-300),
+        (1e-300, 1e300),
+    ] {
+        let cone = Cone::new(radius, height, [0.0; 3]).unwrap();
+        let top = height / 2.0;
+        assert_in_box(&cone, [-radius, -radius, -top], [radius, radius, top]);
+    }
+}
+
+#[test]
+fn the_tip_of_a_cone_is_at_the_top() {
+    let points = Cone::new(1.0, 2.0, [0.0; 3])
+        .unwrap()
+        .sample_interior(1000, 7);
+    assert!(points
+        .iter()
+        .all(|[x, y, z]| x.hypot(*y) <= (1.0 - z) / 2.0 + 1e-12));
+}
+
+#[test]
+fn bad_capsules_are_refused() {
+    for size in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        assert_eq!(
+            Capsule::new(size, 1.0, [0.0; 3]),
+            Err(ShapeError::InvalidRadius)
+        );
+        assert_eq!(
+            Capsule::new(1.0, size, [0.0; 3]),
+            Err(ShapeError::InvalidHeight)
+        );
+    }
+    assert_eq!(
+        Capsule::new(1.0, 1.0, [0.0, f64::NAN, 0.0]),
+        Err(ShapeError::InvalidCenter)
+    );
+}
+
+#[test]
+fn capsules_can_be_huge_tiny_or_thin() {
+    for (radius, height) in [
+        (8e307, 1.7e308),
+        (1e-300, 1e-300),
+        (1e300, 1e-300),
+        (1e-300, 1e300),
+    ] {
+        let capsule = Capsule::new(radius, height, [0.0; 3]).unwrap();
+        let top = height / 2.0 + radius;
+        assert_in_box(&capsule, [-radius, -radius, -top], [radius, radius, top]);
+    }
+}
+
+#[test]
+fn bad_3d_triangles_are_refused() {
+    for flat in [[[1.0; 3]; 3], [[0.1; 3], [0.2; 3], [0.7; 3]]] {
+        assert_eq!(Triangle3D::new(flat), Err(ShapeError::FlatTriangle));
+    }
+    assert_eq!(
+        Triangle3D::new([[0.0; 3], [1.0, 0.0, 0.0], [0.0, f64::NAN, 0.0]]),
+        Err(ShapeError::InvalidVertex)
+    );
+}
+
+#[test]
+fn triangles_in_3d_can_be_huge_or_tiny() {
+    for size in [1.7e308, 1e-300] {
+        let vertices = [
+            [-size, -size, -size],
+            [size, size, -size],
+            [size, -size, size],
+        ];
+        let triangle = Triangle3D::new(vertices).unwrap();
+        assert_in_box(&triangle, [-size; 3], [size; 3]);
+    }
+}
+
+#[test]
+fn a_level_3d_triangle_gives_level_points() {
+    let level = 0.3;
+    let vertices = [[0.1, 0.0, level], [1.0, 0.0, level], [0.0, 1.0, level]];
+    let triangle = Triangle3D::new(vertices).unwrap();
+    assert_in_box(&triangle, [0.0, 0.0, level], [1.0, 1.0, level]);
 }

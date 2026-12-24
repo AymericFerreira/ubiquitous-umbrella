@@ -4,3 +4,6 @@ dist/
 *.so
 __pycache__/
 .pytest_cache/
+node_modules/
+web/wasm/
+web/dist/

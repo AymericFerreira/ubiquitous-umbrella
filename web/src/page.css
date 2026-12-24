@@ -1,0 +1,261 @@
+@import "./style.css";
+
+body {
+  display: grid;
+  grid-template: 100dvh / minmax(0, 1fr) 20rem;
+}
+
+.panel {
+  overflow-y: auto;
+  padding: 1.1rem 1.25rem 1.5rem;
+  background: var(--panel);
+  border-left: 1px solid var(--border);
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.2rem;
+  line-height: 1.3;
+}
+
+.panel p {
+  margin: 0;
+  color: var(--quiet);
+}
+
+.panel > * + * {
+  margin-top: 1rem;
+}
+
+.panel h1 + p {
+  margin-top: 0.15rem;
+}
+
+section,
+fieldset {
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+  margin: 0;
+  padding: 1rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.panel h2 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.fields {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.field {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.field legend {
+  padding: 0 0 0.2rem;
+}
+
+.field select,
+.field input[type="number"] {
+  width: 100%;
+  min-width: 0;
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.row > button {
+  flex: none;
+}
+
+.row.wide > button {
+  flex: 1;
+}
+
+.numbers {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.numbers label {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.numbers input[type="number"] {
+  padding-inline: 0.4rem;
+}
+
+/* The arrows would hide the digits in these narrow boxes. */
+input[type="number"] {
+  appearance: textfield;
+}
+
+input[type="number"]::-webkit-inner-spin-button {
+  appearance: none;
+}
+
+.choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--control);
+  border-radius: 6px;
+}
+
+.choice label {
+  position: relative;
+  padding: 0.35rem;
+  text-align: center;
+  cursor: pointer;
+  border-radius: 5px;
+}
+
+.choice input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.choice label:has(:checked) {
+  color: var(--on-right);
+  background: var(--right);
+}
+
+.choice label:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.panel .error {
+  color: var(--wrong);
+}
+
+main {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+}
+
+.titles {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  background: var(--stage);
+}
+
+.titles p {
+  margin: 0;
+  padding: 0.7rem 1rem 0.5rem;
+  text-align: center;
+  font-weight: 600;
+}
+
+.titles .wrong {
+  color: var(--wrong);
+}
+
+.titles .right {
+  color: var(--right);
+}
+
+.titles .wrong + .right,
+.stage.compare::after {
+  border-left: 1px solid var(--border);
+}
+
+.stage.compare::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 50%;
+  pointer-events: none;
+}
+
+.caption {
+  padding: 0.7rem 1.25rem 0.8rem;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.caption p {
+  margin: 0;
+  max-width: 80ch;
+}
+
+.caption p + p {
+  margin-top: 0.15rem;
+}
+
+.quiet {
+  color: var(--quiet);
+}
+
+/* The picture stays in view, and the controls move under it. */
+@media (max-width: 760px) {
+  body {
+    display: block;
+  }
+
+  main {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    height: 58svh;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .panel {
+    border: 0;
+    padding: 1rem;
+  }
+
+  .titles p {
+    padding: 0.5rem 0.5rem 0.3rem;
+    font-size: 0.9rem;
+    line-height: 1.3;
+  }
+
+  .caption {
+    padding: 0.5rem 1rem 0.6rem;
+    font-size: 0.87rem;
+    line-height: 1.35;
+  }
+
+  button,
+  select,
+  input[type="number"] {
+    min-height: 2.6rem;
+  }
+
+  /* A smaller text makes some phones zoom in when a field has the focus. */
+  select,
+  input[type="number"] {
+    font-size: 16px;
+  }
+
+  .choice label {
+    padding: 0.55rem;
+  }
+}

@@ -1,5 +1,61 @@
 """Uniform random points in and on geometric shapes."""
 
-from ._core import Cuboid, Cylinder, Disk, Rectangle, Sphere, Triangle
+from __future__ import annotations
 
-__all__ = ["Cuboid", "Cylinder", "Disk", "Rectangle", "Sphere", "Triangle"]
+from ._core import (
+    Capsule,
+    Cone,
+    Cuboid,
+    Cylinder,
+    Disk,
+    Ellipsoid,
+    Polygon,
+    Rectangle,
+    Sphere,
+    Tetrahedron,
+    Torus,
+    Triangle,
+    Triangle3D,
+)
+
+# Type checkers read this as true. Importing it from typing would cost time.
+TYPE_CHECKING = False
+if TYPE_CHECKING:
+    import os
+    from pathlib import Path
+
+    from numpy.typing import ArrayLike
+
+__all__ = [
+    "Capsule",
+    "Cone",
+    "Cuboid",
+    "Cylinder",
+    "Disk",
+    "Ellipsoid",
+    "Polygon",
+    "Rectangle",
+    "Sphere",
+    "Tetrahedron",
+    "Torus",
+    "Triangle",
+    "Triangle3D",
+    "plot",
+]
+
+
+def plot(
+    points: ArrayLike, path: str | os.PathLike[str] | None = None, open_browser: bool = True
+) -> Path:
+    """Show points in the browser, and return the path of the page.
+
+    The points are an array of shape (n, 2) or (n, 3), such as the result of
+    ``sample_interior``. The page is one HTML file that works without internet.
+
+    Without a path, the page goes to a new file in the temporary folder.
+    With a path, an old file with the same name is replaced.
+    """
+    # Most programs never plot, so they do not wait for this import.
+    from ._plot import plot
+
+    return plot(points, path, open_browser)

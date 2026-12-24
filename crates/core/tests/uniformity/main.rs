@@ -3,10 +3,17 @@
 //! The `checks_reject` tests use known wrong formulas. They prove that the
 //! checks can fail. Seeds are fixed, so results never change between runs.
 
+mod capsule;
 mod checks;
+mod cone;
 mod cuboid;
 mod cylinder;
 mod disk;
+mod ellipsoid;
+mod polygon;
 mod rectangle;
 mod sphere;
+mod tetrahedron;
+mod torus;
 mod triangle;
+mod triangle3d;

@@ -1,0 +1,27 @@
+{
+  "name": "ubiquitous-umbrella-web",
+  "private": true,
+  "type": "module",
+  "license": "MIT OR Apache-2.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "wasm": "scripts/build-wasm.sh",
+    "dev": "npm run wasm && vite",
+    "build": "npm run wasm && vite build",
+    "build:plot": "node scripts/build-plot.ts",
+    "check": "npm run wasm && tsc && node scripts/build-plot.ts --check",
+    "test": "npm run check && vite build && node --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/three": "0.188.0",
+    "playwright-core": "1.66.1",
+    "typescript": "7.1.2",
+    "vite": "8.4.6"
+  }
+}

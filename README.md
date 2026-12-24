@@ -1,27 +1,125 @@
 # Ubiquitous Umbrella
-Ubiquitous umbrella is a mix between a python package and lesson for point-picking in 2D and 3D.
 
-During my research work I had hard times to find how to generate uniform distribution of random coordinates of points in
-and on simple and complex forms. 
+Ubiquitous Umbrella gives you uniform random points in and on geometric shapes, in 2D and 3D.
+"Uniform" means that the points are spread evenly: no part of the shape gets more points than it should.
 
-With this project I want to provide a Python Package to easily create uniform distribution in lot of geometrical forms
-and the mathematical background to understand everything.
+It is two things in one project:
+
+- a **library**, with a core in Rust and a package for Python,
+- a set of **lessons** that explain the math, the common mistakes, and how to do it yourself with NumPy.
+
+![Left: points crowd at the center of a disk. Right: points fill the disk evenly.](doc/images/disk_interior.png)
+
+### Where it comes from
+
+During my research work, I had a hard time finding how to make uniform random points in and on simple and complex shapes.
+With this project, I want to give an easy tool for many shapes, and the math to understand everything.
 
 ![Umbrella](https://images.curiator.com/images/t_x/art/d765c771099e262c0232b727526e113f/sylvia-plath-the-ubiquitous-umbrella-1955.jpg)
 
-### Documentation and explanations
-1. 2D objects<br/>
-1.1 [Disk](https://github.com/AymericFerreira/ubiquitous-umbrella/blob/master/doc/Disk.md)<br/>
-1.2 [Square](https://github.com/AymericFerreira/ubiquitous-umbrella/blob/master/doc/Square.md)<br/>
-1.3 [Triangle](https://github.com/AymericFerreira/ubiquitous-umbrella/blob/master/doc/Triangle.md)
-
-2. 3D objects<br/>
-2.1 [Sphere](https://github.com/AymericFerreira/ubiquitous-umbrella/blob/master/doc/Sphere.md)<br/>
-2.2 [Cylinder](https://github.com/AymericFerreira/ubiquitous-umbrella/blob/master/doc/Cylinder.md)<br/>
-2.3 [Cube](https://github.com/AymericFerreira/ubiquitous-umbrella/blob/master/doc/Cube.md)<br/>
-2.4 [Tetrahedron](https://github.com/AymericFerreira/ubiquitous-umbrella/blob/master/doc/Tetrahedron.md) (not done yet)
-
 Drawing by Sylvia Plath (https://en.wikipedia.org/wiki/Sylvia_Plath)
+
+### Install
+
+The package is not on PyPI yet, so you build it from source.
+You need Python 3.10 or newer, [uv](https://docs.astral.sh/uv/), and [Rust](https://rustup.rs/) 1.88 or newer.
+
+```bash
+git clone https://github.com/AymericFerreira/ubiquitous-umbrella
+cd ubiquitous-umbrella
+uv venv
+uv pip install .
+```
+
+Then run your code with `uv run --no-project python`, or activate the environment in `.venv`.
+
+### Use it in Python
+
+```python
+from ubiquitous_umbrella import Sphere
+
+sphere = Sphere(radius=2, center=(0, 0, 1))
+inside = sphere.sample_interior(1000, seed=42)
+on_surface = sphere.sample_surface(1000, seed=42)
+print(inside.shape)  # (1000, 3)
+```
+
+Each result is a NumPy array with one point per row.
+Every shape has the same two functions:
+
+- `sample_interior` gives points inside the shape.
+- `sample_surface` gives points on its boundary.
+  For a flat shape, this is the outline.
+
+### See the points
+
+```python
+from ubiquitous_umbrella import Torus, plot
+
+plot(Torus().sample_surface(100_000))
+```
+
+`plot` opens the points in your browser, where you can turn and zoom them.
+It takes any array of shape (n, 2) or (n, 3), and returns the path of the page.
+The page is one file that works without internet, so you can keep it or send it.
+
+There is also a [web page](web/README.md) that shows every shape, next to a common wrong method.
+
+### Use it in Rust
+
+The crate is not on crates.io yet.
+Add it from GitHub in your `Cargo.toml`:
+
+```toml
+[dependencies]
+ubiquitous-umbrella = { git = "https://github.com/AymericFerreira/ubiquitous-umbrella" }
+```
+
+```rust
+use ubiquitous_umbrella::{Shape, ShapeError, Sphere};
+
+fn main() -> Result<(), ShapeError> {
+    let sphere = Sphere::new(2.0, [0.0, 0.0, 1.0])?;
+    let inside: Vec<[f64; 3]> = sphere.sample_interior(1000, 42);
+    let on_surface = sphere.sample_surface(1000, 42);
+    println!("{} points inside, first: {:?}", inside.len(), inside[0]);
+    println!("{} points on the surface", on_surface.len());
+    Ok(())
+}
+```
+
+### Shapes and lessons
+
+Each lesson shows a common wrong method, why it is wrong, and the right method.
+If you are new to this, start with the disk.
+
+| Shape | Dimensions | Create it in Python |
+| --- | --- | --- |
+| [Disk](doc/Disk.md) | 2D | `Disk(radius, center)` |
+| [Rectangle](doc/Rectangle.md) | 2D | `Rectangle(size, center)` |
+| [Triangle](doc/Triangle.md) | 2D | `Triangle(a, b, c)` |
+| [Polygon](doc/Polygon.md) | 2D | `Polygon(vertices)` |
+| [Sphere](doc/Sphere.md) | 3D | `Sphere(radius, center)` |
+| [Cuboid](doc/Cuboid.md) | 3D | `Cuboid(size, center)` |
+| [Cylinder](doc/Cylinder.md) | 3D | `Cylinder(radius, height, center)` |
+| [Cone](doc/Cone.md) | 3D | `Cone(radius, height, center)` |
+| [Capsule](doc/Capsule.md) | 3D | `Capsule(radius, height, center)` |
+| [Ellipsoid](doc/Ellipsoid.md) | 3D | `Ellipsoid(radii, center)` |
+| [Torus](doc/Torus.md) | 3D | `Torus(major_radius, minor_radius, center)` |
+| [Tetrahedron](doc/Tetrahedron.md) | 3D | `Tetrahedron(a, b, c, d)` |
+| [Triangle in 3D](doc/Triangle.md#a-triangle-in-3d-and-meshes) | 3D | `Triangle3D(a, b, c)` |
+
+One more lesson explains [how to check that points are uniform](doc/Uniformity.md).
+
+### Seeds
+
+A seed is a whole number, 0 or more, that fixes the random points.
+
+- The same seed gives the same points, with any number of threads.
+- Another seed gives other points.
+- In Python, the seed is optional.
+  Without it, you get new points each time.
+- On another operating system, the last digits of the numbers can be a little different.
 
 ### License
 You can use this project under the [MIT license](LICENSE-MIT) or the [Apache License 2.0](LICENSE-APACHE), as you prefer.

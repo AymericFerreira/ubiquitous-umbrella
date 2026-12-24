@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 
 import numpy as np
-from numpy.typing import NDArray
+from numpy.typing import ArrayLike, NDArray
 
 class _Shape:
     def sample_interior(self, n: int, seed: int | None = None) -> NDArray[np.float64]: ...
@@ -33,3 +33,43 @@ class Cylinder(_Shape):
         height: float = 1.0,
         center: Sequence[float] = (0.0, 0.0, 0.0),
     ) -> None: ...
+
+class Tetrahedron(_Shape):
+    def __init__(
+        self, a: Sequence[float], b: Sequence[float], c: Sequence[float], d: Sequence[float]
+    ) -> None: ...
+
+class Polygon(_Shape):
+    def __init__(self, vertices: ArrayLike) -> None: ...
+
+class Ellipsoid(_Shape):
+    def __init__(
+        self, radii: Sequence[float] = (1.0, 1.0, 1.0), center: Sequence[float] = (0.0, 0.0, 0.0)
+    ) -> None: ...
+
+class Torus(_Shape):
+    def __init__(
+        self,
+        major_radius: float = 1.0,
+        minor_radius: float = 0.5,
+        center: Sequence[float] = (0.0, 0.0, 0.0),
+    ) -> None: ...
+
+class Cone(_Shape):
+    def __init__(
+        self,
+        radius: float = 1.0,
+        height: float = 1.0,
+        center: Sequence[float] = (0.0, 0.0, 0.0),
+    ) -> None: ...
+
+class Capsule(_Shape):
+    def __init__(
+        self,
+        radius: float = 1.0,
+        height: float = 1.0,
+        center: Sequence[float] = (0.0, 0.0, 0.0),
+    ) -> None: ...
+
+class Triangle3D(_Shape):
+    def __init__(self, a: Sequence[float], b: Sequence[float], c: Sequence[float]) -> None: ...
