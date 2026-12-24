@@ -4,6 +4,7 @@
 //! checks can fail. Seeds are fixed, so results never change between runs.
 
 mod checks;
+mod cuboid;
 mod disk;
 mod rectangle;
 mod sphere;

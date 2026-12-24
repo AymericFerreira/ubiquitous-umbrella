@@ -106,3 +106,14 @@ shape_class! {
         }
     }
 }
+
+shape_class! {
+    /// A box in 3D, with sides along the axes. A cube has equal sizes.
+    Cuboid {
+        #[new]
+        #[pyo3(signature = (size=[1.0, 1.0, 1.0], center=[0.0, 0.0, 0.0]))]
+        fn new(size: [f64; 3], center: [f64; 3]) -> PyResult<Self> {
+            core::Cuboid::new(size, center).map(Self).map_err(value_error)
+        }
+    }
+}

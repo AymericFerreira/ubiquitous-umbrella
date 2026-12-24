@@ -1,5 +1,5 @@
 """Uniform random points in and on geometric shapes."""
 
-from ._core import Disk, Rectangle, Sphere
+from ._core import Cuboid, Disk, Rectangle, Sphere
 
-__all__ = ["Disk", "Rectangle", "Sphere"]
+__all__ = ["Cuboid", "Disk", "Rectangle", "Sphere"]

@@ -17,3 +17,8 @@ class Rectangle(_Shape):
 
 class Sphere(_Shape):
     def __init__(self, radius: float = 1.0, center: Sequence[float] = (0.0, 0.0, 0.0)) -> None: ...
+
+class Cuboid(_Shape):
+    def __init__(
+        self, size: Sequence[float] = (1.0, 1.0, 1.0), center: Sequence[float] = (0.0, 0.0, 0.0)
+    ) -> None: ...

@@ -1,4 +1,4 @@
-use ubiquitous_umbrella::{Disk, Rectangle, Shape, ShapeError, Sphere};
+use ubiquitous_umbrella::{Cuboid, Disk, Rectangle, Shape, ShapeError, Sphere};
 
 fn sphere() -> Sphere {
     Sphere::new(2.0, [1.0, 2.0, 3.0]).unwrap()
@@ -72,4 +72,8 @@ fn bad_values_are_refused() {
             Err(ShapeError::InvalidSize)
         );
     }
+    assert_eq!(
+        Cuboid::new([1.0, 1.0, 0.0], [0.0; 3]),
+        Err(ShapeError::InvalidSize)
+    );
 }

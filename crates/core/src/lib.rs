@@ -9,12 +9,14 @@
 //! # Ok::<(), ubiquitous_umbrella::ShapeError>(())
 //! ```
 
+mod cuboid;
 mod disk;
 mod random;
 mod rectangle;
 mod shape;
 mod sphere;
 
+pub use cuboid::Cuboid;
 pub use disk::Disk;
 pub use random::Uniform;
 pub use rectangle::Rectangle;
