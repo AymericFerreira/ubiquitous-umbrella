@@ -31,7 +31,7 @@ Run them in this folder.
 | `npm run build` | Builds the page in `dist/`. |
 | `npx vite preview` | Shows the built page. |
 | `npm run build:plot` | Builds the page of `plot` again. |
-| `npm run check` | Checks the types, and that the page of `plot` is up to date. |
+| `npm run check` | Builds the WebAssembly file, then checks the types, and that the page of `plot` is up to date. |
 | `npm test` | Builds the page and runs all the checks. It needs Chromium. |
 
 `dist/` has only files, with relative addresses.
