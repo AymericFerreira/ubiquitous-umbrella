@@ -1,0 +1,107 @@
+use std::fmt;
+
+use rayon::prelude::*;
+
+use crate::Uniform;
+
+/// Points per block. Each block has its own random stream, so the number of
+/// threads never changes the result. Changing this value changes the points
+/// that a seed gives. Up to this many points, no other thread is used.
+pub const BLOCK: usize = 16_384;
+
+/// Keeps surface streams apart from interior streams. Without it, the same
+/// seed would give related points inside and on the surface.
+const SURFACE_STREAMS: u64 = 1 << 63;
+
+/// A shape in `D` dimensions that can give uniform random points.
+pub trait Shape<const D: usize>: Sync {
+    /// Returns one uniform point inside the shape.
+    fn interior_point(&self, random: &mut Uniform) -> [f64; D];
+
+    /// Returns one uniform point on the boundary of the shape.
+    /// In 2D, the boundary is the outline.
+    fn surface_point(&self, random: &mut Uniform) -> [f64; D];
+
+    /// Fills `out` with uniform points inside the shape.
+    fn fill_interior(&self, out: &mut [[f64; D]], seed: u64) {
+        fill(out, seed, 0, |random| self.interior_point(random));
+    }
+
+    /// Fills `out` with uniform points on the boundary of the shape.
+    fn fill_surface(&self, out: &mut [[f64; D]], seed: u64) {
+        fill(out, seed, SURFACE_STREAMS, |random| {
+            self.surface_point(random)
+        });
+    }
+
+    /// Returns `n` uniform points inside the shape.
+    fn sample_interior(&self, n: usize, seed: u64) -> Vec<[f64; D]> {
+        let mut out = vec![[0.0; D]; n];
+        self.fill_interior(&mut out, seed);
+        out
+    }
+
+    /// Returns `n` uniform points on the boundary of the shape.
+    fn sample_surface(&self, n: usize, seed: u64) -> Vec<[f64; D]> {
+        let mut out = vec![[0.0; D]; n];
+        self.fill_surface(&mut out, seed);
+        out
+    }
+}
+
+fn fill<const D: usize>(
+    out: &mut [[f64; D]],
+    seed: u64,
+    first_stream: u64,
+    point: impl Fn(&mut Uniform) -> [f64; D] + Sync,
+) {
+    let fill_block = |(index, block): (usize, &mut [[f64; D]])| {
+        let mut random = Uniform::new(seed, first_stream + index as u64);
+        for p in block {
+            *p = point(&mut random);
+        }
+    };
+    if out.len() <= BLOCK {
+        // One block: waking up other threads would only cost time.
+        fill_block((0, out));
+    } else {
+        out.par_chunks_mut(BLOCK).enumerate().for_each(fill_block);
+    }
+}
+
+/// The reason why a shape could not be created.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ShapeError {
+    /// The radius is zero, negative, infinite or not a number.
+    InvalidRadius,
+    /// A coordinate of the center is infinite or not a number.
+    InvalidCenter,
+}
+
+impl fmt::Display for ShapeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::InvalidRadius => "radius must be a finite number greater than 0",
+            Self::InvalidCenter => "center must contain only finite numbers",
+        })
+    }
+}
+
+impl std::error::Error for ShapeError {}
+
+pub(crate) fn check_radius(radius: f64) -> Result<(), ShapeError> {
+    if radius.is_finite() && radius > 0.0 {
+        Ok(())
+    } else {
+        Err(ShapeError::InvalidRadius)
+    }
+}
+
+pub(crate) fn check_center(center: &[f64]) -> Result<(), ShapeError> {
+    if center.iter().all(|c| c.is_finite()) {
+        Ok(())
+    } else {
+        Err(ShapeError::InvalidCenter)
+    }
+}

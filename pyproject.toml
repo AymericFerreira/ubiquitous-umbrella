@@ -1,0 +1,24 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "ubiquitous-umbrella"
+description = "Uniform random points in and on geometric shapes"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT OR Apache-2.0"
+license-files = ["LICENSE-MIT", "LICENSE-APACHE"]
+dependencies = ["numpy>=1.23"]
+dynamic = ["version"]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.maturin]
+manifest-path = "crates/python/Cargo.toml"
+python-source = "python"
+module-name = "ubiquitous_umbrella._core"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

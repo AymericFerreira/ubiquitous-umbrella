@@ -1,0 +1,12 @@
+[package]
+name = "ubiquitous-umbrella"
+description = "Uniform random points in and on geometric shapes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+rand_chacha = { version = "0.10", default-features = false }
+rayon = "1"

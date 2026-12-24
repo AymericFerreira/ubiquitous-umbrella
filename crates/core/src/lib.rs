@@ -1,0 +1,20 @@
+//! Uniform random points in and on geometric shapes.
+//!
+//! ```
+//! use ubiquitous_umbrella::{Shape, Sphere};
+//!
+//! let sphere = Sphere::new(2.0, [0.0, 0.0, 0.0])?;
+//! let inside: Vec<[f64; 3]> = sphere.sample_interior(1000, 42);
+//! let on_surface = sphere.sample_surface(1000, 42);
+//! # Ok::<(), ubiquitous_umbrella::ShapeError>(())
+//! ```
+
+mod disk;
+mod random;
+mod shape;
+mod sphere;
+
+pub use disk::Disk;
+pub use random::Uniform;
+pub use shape::{Shape, ShapeError, BLOCK};
+pub use sphere::Sphere;

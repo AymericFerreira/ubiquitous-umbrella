@@ -1,0 +1,52 @@
+use std::f64::consts::TAU;
+
+use crate::{
+    shape::{check_center, check_radius},
+    Shape, ShapeError, Uniform,
+};
+
+/// A sphere in 3D. Its interior is the full ball.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Sphere {
+    radius: f64,
+    center: [f64; 3],
+}
+
+impl Sphere {
+    /// Creates a sphere. The radius must be finite and greater than 0.
+    pub fn new(radius: f64, center: [f64; 3]) -> Result<Self, ShapeError> {
+        check_radius(radius)?;
+        check_center(&center)?;
+        Ok(Self { radius, center })
+    }
+
+    /// Returns a uniform point at distance `r` from the center.
+    ///
+    /// Archimedes: slices of a sphere with the same height have the same
+    /// area. So the height is uniform, but the angle from the pole is not.
+    #[inline]
+    fn at_distance(&self, r: f64, random: &mut Uniform) -> [f64; 3] {
+        let height = random.range(-1.0, 1.0);
+        let ring = (1.0 - height * height).sqrt();
+        let (sin, cos) = random.range(0.0, TAU).sin_cos();
+        [
+            self.center[0] + r * ring * cos,
+            self.center[1] + r * ring * sin,
+            self.center[2] + r * height,
+        ]
+    }
+}
+
+impl Shape<3> for Sphere {
+    /// The volume inside radius r grows like r³, so r needs a cube root.
+    #[inline]
+    fn interior_point(&self, random: &mut Uniform) -> [f64; 3] {
+        let r = self.radius * random.unit().cbrt();
+        self.at_distance(r, random)
+    }
+
+    #[inline]
+    fn surface_point(&self, random: &mut Uniform) -> [f64; 3] {
+        self.at_distance(self.radius, random)
+    }
+}
