@@ -65,7 +65,7 @@ impl Params {
 
 /// The smallest 53-bit whole number that is not below the limit. The random
 /// numbers are 53-bit whole numbers too, so comparing with it is exact.
-fn whole(limit: f64) -> u64 {
+pub fn whole(limit: f64) -> u64 {
     (limit * (1u64 << 53) as f64).ceil() as u64
 }
 

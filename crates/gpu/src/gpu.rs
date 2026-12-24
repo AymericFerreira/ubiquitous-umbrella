@@ -1,5 +1,7 @@
 use std::sync::{mpsc, Mutex, PoisonError};
 
+use wgpu::util::{BufferInitDescriptor, DeviceExt};
+
 use crate::{
     params::Params,
     shapes::{GpuShape, Kernel, KERNELS},
@@ -227,6 +229,7 @@ impl Gpu {
         // `allocate` made sure that the number of points fits.
         let count = points.len as u32;
         let params = Params::new(&shape.values(surface), surface, count, seed, first_block)?;
+        let parts = shape.parts(surface)?;
         if count == 0 {
             return Ok(());
         }
@@ -241,19 +244,25 @@ impl Gpu {
             });
             self.queue
                 .write_buffer(&uniform, 0, bytemuck::bytes_of(&params));
+            let list = (!parts.is_empty()).then(|| {
+                self.device.create_buffer_init(&BufferInitDescriptor {
+                    label: Some("parts"),
+                    contents: bytemuck::cast_slice(&parts),
+                    usage: wgpu::BufferUsages::STORAGE,
+                })
+            });
+            let buffers = [Some(&uniform), Some(&points.buffer), list.as_ref()];
+            let entries: Vec<_> = (0..)
+                .zip(buffers.into_iter().flatten())
+                .map(|(binding, buffer)| wgpu::BindGroupEntry {
+                    binding,
+                    resource: buffer.as_entire_binding(),
+                })
+                .collect();
             let bindings = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: None,
                 layout: &pipeline.get_bind_group_layout(0),
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: uniform.as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: points.buffer.as_entire_binding(),
-                    },
-                ],
+                entries: &entries,
             });
             let mut encoder = self.device.create_command_encoder(&Default::default());
             {
@@ -430,7 +439,7 @@ fn compile(device: &wgpu::Device, kernel: &Kernel) -> wgpu::ComputePipeline {
         ..wgpu::ShaderRuntimeChecks::checked()
     };
     // SAFETY: the shader must have no infinite loop. Each of its loops counts
-    // up to a constant.
+    // up to a constant, or halves a number.
     let module = unsafe { device.create_shader_module_trusted(shader, checks) };
     device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
         label: Some(kernel.name),

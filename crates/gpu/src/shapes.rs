@@ -1,9 +1,12 @@
 //! What the shader must know about each shape.
 
+use bytemuck::{Pod, Zeroable};
 use ubiquitous_umbrella::{
-    Capsule, Cone, Cuboid, Cylinder, Disk, Rectangle, Shape, Sphere, Tetrahedron, Torus, Triangle,
-    Triangle3D,
+    Capsule, Cone, Cuboid, Cylinder, Disk, Polygon, Rectangle, Shape, Sphere, Tetrahedron, Torus,
+    Triangle, Triangle3D,
 };
+
+use crate::{params::whole, Error};
 
 /// A shape that the GPU knows. The GPU version of each shape is written by
 /// hand, so other crates cannot add one.
@@ -20,6 +23,7 @@ impl GpuShape<3> for Tetrahedron {}
 impl GpuShape<3> for Cone {}
 impl GpuShape<3> for Capsule {}
 impl GpuShape<3> for Torus {}
+impl GpuShape<2> for Polygon {}
 
 /// One function of the shader that makes points.
 pub struct Kernel {
@@ -27,12 +31,19 @@ pub struct Kernel {
     pub dim: u32,
     /// Random numbers per point. It must be the same as on the CPU.
     pub draws: u32,
+    /// Code that only this kernel needs.
+    extra: &'static str,
 }
 
 impl Kernel {
     /// The WGSL code that makes the points.
     pub fn source(&self) -> String {
-        let Self { name, dim, draws } = self;
+        let Self {
+            name,
+            dim,
+            draws,
+            extra,
+        } = self;
         let block = ubiquitous_umbrella::BLOCK;
         let body = include_str!("points.wgsl");
         format!(
@@ -40,17 +51,30 @@ impl Kernel {
             const DRAWS = {draws}u;
             const BLOCK = {block}u;
             fn point(i: u32) -> vec3f {{ return {name}(i * DRAWS); }}
-            {body}"
+            {body}
+            {extra}"
         )
     }
 }
 
 const fn kernel(name: &'static str, dim: u32, draws: u32) -> Kernel {
-    Kernel { name, dim, draws }
+    Kernel {
+        name,
+        dim,
+        draws,
+        extra: "",
+    }
+}
+
+const fn polygon(name: &'static str, draws: u32) -> Kernel {
+    Kernel {
+        extra: include_str!("polygon.wgsl"),
+        ..kernel(name, 2, draws)
+    }
 }
 
 /// Each shape has two kernels in a row: interior, then surface.
-pub const KERNELS: [Kernel; 22] = [
+pub const KERNELS: [Kernel; 24] = [
     kernel("disk_interior", 2, 2),
     kernel("disk_surface", 2, 1),
     kernel("rectangle_interior", 2, 2),
@@ -73,6 +97,8 @@ pub const KERNELS: [Kernel; 22] = [
     kernel("capsule_surface", 3, 3),
     kernel("torus_interior", 3, 4),
     kernel("torus_surface", 3, 3),
+    polygon("polygon_interior", 3),
+    polygon("polygon_surface", 2),
 ];
 
 /// The values of a shape, still in f64. Unused values stay 0.
@@ -86,6 +112,17 @@ pub struct Values {
     pub sizes: [[f64; 3]; 5],
 }
 
+/// A triangle or an edge of a polygon. Same layout as `Part` in the shader.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub struct Part {
+    limit: [u32; 2],
+    high: [f32; 2],
+    low: [f32; 2],
+    first: [f32; 2],
+    second: [f32; 2],
+}
+
 /// This trait is public, but its module is not, so it stays inside the crate.
 pub trait Describe {
     /// Index of the interior kernel in [`KERNELS`].
@@ -93,6 +130,11 @@ pub trait Describe {
 
     /// The values that the interior or the surface needs.
     fn values(&self, surface: bool) -> Values;
+
+    /// A list for shapes with any number of parts. Empty for the others.
+    fn parts(&self, _surface: bool) -> Result<Vec<Part>, Error> {
+        Ok(Vec::new())
+    }
 }
 
 fn flat([x, y]: [f64; 2]) -> [f64; 3] {
@@ -226,5 +268,56 @@ impl Describe for Torus {
     fn values(&self, _surface: bool) -> Values {
         let (major, minor) = (self.major_radius(), self.minor_radius());
         centered(self.center(), [major, minor, minor / major], [0.0; 2])
+    }
+}
+
+/// The most vertices of a polygon on the GPU. The list of its parts then takes
+/// 40 MB, which fits on every GPU that wgpu supports.
+pub const MAX_VERTICES: usize = 1 << 20;
+
+impl Describe for Polygon {
+    const FIRST_KERNEL: usize = 22;
+
+    /// Only to check that the shape fits in f32. The shader uses the parts.
+    fn values(&self, _surface: bool) -> Values {
+        let farthest = |axis: usize| {
+            let values = self.vertices().iter().map(|v| v[axis].abs());
+            values.fold(0.0, f64::max)
+        };
+        let reach = [farthest(0), farthest(1), 0.0];
+        centered(reach, reach, [0.0; 2])
+    }
+
+    fn parts(&self, surface: bool) -> Result<Vec<Part>, Error> {
+        let vertices = self.vertices();
+        if vertices.len() > MAX_VERTICES {
+            return Err(Error::TooManyVertices {
+                asked: vertices.len(),
+                max: MAX_VERTICES,
+            });
+        }
+        let part = |limit: f64, from: [f64; 2], others: [[f64; 2]; 2]| {
+            let limit = whole(limit);
+            let [first, second] = others.map(|to| [0, 1].map(|i| (to[i] - from[i]) as f32));
+            Part {
+                limit: [limit as u32, (limit >> 32) as u32],
+                high: from.map(|v| v as f32),
+                low: from.map(|v| (v - f64::from(v as f32)) as f32),
+                first,
+                second,
+            }
+        };
+        Ok(if surface {
+            let next = vertices.iter().cycle().skip(1);
+            let edges = vertices.iter().zip(next).zip(self.edge_limits());
+            edges
+                .map(|((from, to), limit)| part(*limit, *from, [*to, *from]))
+                .collect()
+        } else {
+            let triangles = self.triangles().iter().zip(self.triangle_limits());
+            triangles
+                .map(|([a, b, c], limit)| part(*limit, *a, [*b, *c]))
+                .collect()
+        })
     }
 }

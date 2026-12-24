@@ -10,8 +10,8 @@ use rand_chacha::{
     ChaCha8Rng,
 };
 use ubiquitous_umbrella::{
-    Capsule, Cone, Cuboid, Cylinder, Disk, Rectangle, Shape, Sphere, Tetrahedron, Torus, Triangle,
-    Triangle3D, BLOCK,
+    Capsule, Cone, Cuboid, Cylinder, Disk, Polygon, Rectangle, Shape, Sphere, Tetrahedron, Torus,
+    Triangle, Triangle3D, BLOCK,
 };
 use ubiquitous_umbrella_gpu::{Error, Gpu, GpuShape};
 
@@ -280,6 +280,42 @@ fn torus() {
     let radii = (100.0, 0.01);
     let shape = Torus::new(radii.0, radii.1, [0.0; 3]).unwrap();
     check_or("thin torus", &shape, 100.0, mirror(radii, [0.0; 3]));
+}
+
+/// A star with uneven points. Its center is at `center`.
+fn star(vertices: usize, center: [f64; 2]) -> Polygon {
+    let corners: Vec<_> = (0..vertices)
+        .map(|i| {
+            let (sin, cos) = (TAU * i as f64 / vertices as f64).sin_cos();
+            let r = if i % 2 == 0 {
+                1.0
+            } else {
+                0.2 + 0.6 * (i % 7) as f64 / 7.0
+            };
+            [center[0] + r * cos, center[1] + r * sin]
+        })
+        .collect();
+    Polygon::new(&corners).unwrap()
+}
+
+#[test]
+fn polygon() {
+    let crown = [[0.0, 0.0], [6.0, 0.0], [6.0, 3.0], [3.0, 0.6], [0.0, 3.0]];
+    check("polygon", &Polygon::new(&crown).unwrap(), 6.0);
+    let single = [[0.0, 0.0], [0.3, 0.9], [1.0, 0.1]];
+    check(
+        "polygon with 3 vertices",
+        &Polygon::new(&single).unwrap(),
+        1.0,
+    );
+    for vertices in [4, 7, 8, 9, 100] {
+        check(
+            &format!("star with {vertices}"),
+            &star(vertices, [0.0; 2]),
+            2.0,
+        );
+    }
+    check("far star", &star(5000, [-300.3, 7000.7]), 2.0);
 }
 
 /// Skipping blocks must give the later points of one long request.

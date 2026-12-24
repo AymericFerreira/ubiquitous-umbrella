@@ -12,6 +12,8 @@ pub enum Error {
     OutOfMemory,
     /// The shape is too large, or too far from 0, for 32-bit numbers.
     ShapeTooLarge,
+    /// The polygon has too many vertices for the GPU.
+    TooManyVertices { asked: usize, max: usize },
     /// The first block is so high that a seed has no more points.
     EndOfStream,
     /// The output has another length than the points.
@@ -30,6 +32,12 @@ impl fmt::Display for Error {
             }
             Self::OutOfMemory => f.write_str("not enough GPU memory"),
             Self::ShapeTooLarge => f.write_str("the shape does not fit in 32-bit numbers"),
+            Self::TooManyVertices { asked, max } => {
+                write!(
+                    f,
+                    "the polygon has {asked} vertices, and the GPU takes at most {max}"
+                )
+            }
             Self::EndOfStream => f.write_str("a seed has no points so far"),
             Self::WrongLength { points, output } => {
                 write!(f, "the output holds {output} points, not {points}")

@@ -5,6 +5,9 @@
 //! prepares 8 points, and `point(0)` to `point(7)` return them. `first` must
 //! be a multiple of 8. The points are the same as in a buffer.
 //!
+//! A polygon also needs a read-only storage buffer with [`parts`], at group 0,
+//! binding 2. The other shapes must not have this buffer.
+//!
 //! The code also has a few constants and helper functions. The compiler
 //! refuses a shader that uses one of these names again.
 
@@ -31,4 +34,14 @@ pub fn params<const D: usize>(
 ) -> Result<Vec<u8>, Error> {
     let params = Params::new(&shape.values(surface), surface, count, seed, first_block)?;
     Ok(bytemuck::bytes_of(&params).to_vec())
+}
+
+/// The bytes of the storage buffer, for a shape that needs one. It does not
+/// depend on the seed or on the number of points.
+pub fn parts<const D: usize>(
+    shape: &impl GpuShape<D>,
+    surface: bool,
+) -> Result<Option<Vec<u8>>, Error> {
+    let parts = shape.parts(surface)?;
+    Ok((!parts.is_empty()).then(|| bytemuck::cast_slice(&parts).to_vec()))
 }
