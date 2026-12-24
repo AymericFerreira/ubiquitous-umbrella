@@ -2,8 +2,8 @@
 
 use bytemuck::{Pod, Zeroable};
 use ubiquitous_umbrella::{
-    Capsule, Cone, Cuboid, Cylinder, Disk, Polygon, Rectangle, Shape, Sphere, Tetrahedron, Torus,
-    Triangle, Triangle3D,
+    Capsule, Cone, Cuboid, Cylinder, Disk, Ellipsoid, Polygon, Rectangle, Shape, Sphere,
+    Tetrahedron, Torus, Triangle, Triangle3D,
 };
 
 use crate::{params::whole, Error};
@@ -24,6 +24,7 @@ impl GpuShape<3> for Cone {}
 impl GpuShape<3> for Capsule {}
 impl GpuShape<3> for Torus {}
 impl GpuShape<2> for Polygon {}
+impl GpuShape<3> for Ellipsoid {}
 
 /// One function of the shader that makes points.
 pub struct Kernel {
@@ -57,24 +58,29 @@ impl Kernel {
     }
 }
 
+const NOTHING_TO_PREPARE: &str = "fn prepare(stream: vec2u, first: u32) {}";
+
 const fn kernel(name: &'static str, dim: u32, draws: u32) -> Kernel {
     Kernel {
         name,
         dim,
         draws,
-        extra: "",
+        extra: NOTHING_TO_PREPARE,
     }
 }
 
 const fn polygon(name: &'static str, draws: u32) -> Kernel {
     Kernel {
-        extra: include_str!("polygon.wgsl"),
+        extra: concat!(
+            "fn prepare(stream: vec2u, first: u32) {}\n",
+            include_str!("polygon.wgsl")
+        ),
         ..kernel(name, 2, draws)
     }
 }
 
 /// Each shape has two kernels in a row: interior, then surface.
-pub const KERNELS: [Kernel; 24] = [
+pub const KERNELS: [Kernel; 26] = [
     kernel("disk_interior", 2, 2),
     kernel("disk_surface", 2, 1),
     kernel("rectangle_interior", 2, 2),
@@ -99,6 +105,11 @@ pub const KERNELS: [Kernel; 24] = [
     kernel("torus_surface", 3, 3),
     polygon("polygon_interior", 3),
     polygon("polygon_surface", 2),
+    kernel("ellipsoid_interior", 3, 3),
+    Kernel {
+        extra: include_str!("ellipsoid.wgsl"),
+        ..kernel("ellipsoid_surface", 3, 4)
+    },
 ];
 
 /// The values of a shape, still in f64. Unused values stay 0.
@@ -319,5 +330,24 @@ impl Describe for Polygon {
                 .map(|([a, b, c], limit)| part(*limit, *a, [*b, *c]))
                 .collect()
         })
+    }
+}
+
+impl Describe for Ellipsoid {
+    const FIRST_KERNEL: usize = 24;
+
+    fn values(&self, _surface: bool) -> Values {
+        let none = [0.0; 3];
+        Values {
+            limits: self.law_limits(),
+            places: [self.center(), none, none],
+            sizes: [
+                self.radii(),
+                self.ratios(),
+                [self.mean_square(), 0.0, 0.0],
+                none,
+                none,
+            ],
+        }
     }
 }

@@ -10,8 +10,8 @@ use rand_chacha::{
     ChaCha8Rng,
 };
 use ubiquitous_umbrella::{
-    Capsule, Cone, Cuboid, Cylinder, Disk, Polygon, Rectangle, Shape, Sphere, Tetrahedron, Torus,
-    Triangle, Triangle3D, BLOCK,
+    Capsule, Cone, Cuboid, Cylinder, Disk, Ellipsoid, Polygon, Rectangle, Shape, Sphere,
+    Tetrahedron, Torus, Triangle, Triangle3D, BLOCK,
 };
 use ubiquitous_umbrella_gpu::{Error, Gpu, GpuShape};
 
@@ -86,12 +86,12 @@ fn compare_or<const D: usize>(
 /// side has a few roundings.
 const MARGIN: f64 = 4.0 * f32::EPSILON as f64;
 
-/// The numbers of the random stream of a point, from 0 to 1. This does not
-/// use the code of the crates that are tested.
-fn numbers(seed: u64, surface: bool, point: usize, per_point: usize) -> impl FnMut() -> f64 {
+/// The numbers of the random stream of a point, from 0 to 1, after the first
+/// `used` ones. This does not use the code of the crates that are tested.
+fn numbers(seed: u64, surface: bool, point: usize, used: u128) -> impl FnMut() -> f64 {
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
     rng.set_stream((point / BLOCK) as u64 + if surface { 1 << 63 } else { 0 });
-    rng.set_word_pos(2 * (point % BLOCK * per_point) as u128);
+    rng.set_word_pos(2 * used);
     move || (rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64
 }
 /// `size` is the largest distance between two points of the shape, or less.
@@ -247,7 +247,8 @@ fn mirror(
     center: [f64; 3],
 ) -> impl Fn(u64, bool, usize) -> Vec<[f64; 3]> {
     move |seed, surface, point| {
-        let mut next = numbers(seed, surface, point, if surface { 3 } else { 4 });
+        let used = point % BLOCK * if surface { 3 } else { 4 };
+        let mut next = numbers(seed, surface, point, used as u128);
         let r = if surface {
             minor
         } else {
@@ -280,6 +281,95 @@ fn torus() {
     let radii = (100.0, 0.01);
     let shape = Torus::new(radii.0, radii.1, [0.0; 3]).unwrap();
     check_or("thin torus", &shape, 100.0, mirror(radii, [0.0; 3]));
+}
+
+/// The other places that a point on an ellipsoid can have, because it met a
+/// choice that was almost equal.
+fn later_candidates(radii: [f64; 3], seed: u64, point: usize) -> Vec<[f64; 3]> {
+    let used = (point % BLOCK * 4) as u128;
+    let mut first = numbers(seed, true, point, used);
+    // The other candidates start at block (used + 4) * 2^32 of ChaCha, and a
+    // block has 8 numbers.
+    let mut others = numbers(seed, true, point, ((used + 4) * 8) << 32);
+    let mut places = Vec::new();
+    let mut next = ellipsoid_candidate(radii, &mut first);
+    loop {
+        let (place, margin) = next;
+        if margin > -MARGIN {
+            places.push(place);
+        }
+        if margin > MARGIN {
+            return places;
+        }
+        next = ellipsoid_candidate(radii, &mut others);
+    }
+}
+
+/// Returns a point of the surface. It stays when the second value is above 0.
+fn ellipsoid_candidate(radii: [f64; 3], next: &mut impl FnMut() -> f64) -> ([f64; 3], f64) {
+    let smallest = radii.iter().fold(f64::MAX, |m, r| m.min(*r));
+    let squares = radii.map(|r| (smallest / r).powi(2));
+    let least = squares.iter().fold(f64::MAX, |m, v| m.min(*v));
+    let mean = squares.iter().sum::<f64>() / 3.0;
+    // The parts of the law: a constant, x², y², then z².
+    let parts = [
+        mean + least,
+        (squares[0] - least) / 3.0,
+        (squares[1] - least) / 3.0,
+    ];
+    let mut left = next() * 2.0 * mean;
+    let law = parts.iter().position(|part| {
+        left -= part;
+        left < 0.0
+    });
+    let level = 2.0 * next() - 1.0;
+    let (sin, cos) = (TAU * next()).sin_cos();
+    let height = if law == Some(0) { level } else { level.cbrt() };
+    let ring = (1.0 - height * height).sqrt();
+    let mut unit = [ring * cos, ring * sin, height];
+    // Turn the axis z to x or to y.
+    unit.rotate_right(law.unwrap_or(0));
+    let square: f64 = (0..3).map(|i| unit[i] * unit[i] * squares[i]).sum();
+    let chance = 2.0 * (square * mean).sqrt() / (square + mean);
+    ([0, 1, 2].map(|i| radii[i] * unit[i]), chance - next())
+}
+
+#[test]
+fn ellipsoid() {
+    for (name, radii) in [
+        ("ellipsoid", [4.0, 1.0, 1.0]),
+        ("ellipsoid with 3 radii", [0.5, 2.0, 1.0]),
+        ("round ellipsoid", [1.0; 3]),
+        ("flat ellipsoid", [3.0, 2.0, 0.01]),
+        ("needle", [0.03, 5.0, 0.01]),
+    ] {
+        let shape = Ellipsoid::new(radii, [0.0; 3]).unwrap();
+        let size = radii.iter().fold(0.0f64, |m, r| m.max(*r));
+        check_or(name, &shape, size, |seed, surface, point| {
+            assert!(surface, "the interior has no choice");
+            later_candidates(radii, seed, point)
+        });
+    }
+    let (radii, center) = ([4.0, 0.3, 1.0], [-9.9, 80.8, 700.7]);
+    let shape = Ellipsoid::new(radii, center).unwrap();
+    check_or("far ellipsoid", &shape, 4.0, |seed, _, point| {
+        let places = later_candidates(radii, seed, point);
+        let moved = places.iter().map(|p| [0, 1, 2].map(|i| p[i] + center[i]));
+        moved.collect()
+    });
+}
+
+/// The test of almost equal choices needs a right copy of the method.
+#[test]
+fn the_copy_of_the_ellipsoid_method_is_right() {
+    let radii = [4.0, 0.3, 1.0];
+    let points = Ellipsoid::new(radii, [0.0; 3])
+        .unwrap()
+        .sample_surface(50_000, 9);
+    for (i, point) in points.iter().enumerate() {
+        let place = later_candidates(radii, 9, i)[0];
+        assert!((0..3).all(|axis| (place[axis] - point[axis]).abs() < 1e-7));
+    }
 }
 
 /// A star with uneven points. Its center is at `center`.
@@ -319,24 +409,36 @@ fn polygon() {
 }
 
 /// Skipping blocks must give the later points of one long request.
-#[test]
-fn first_block_skips_points() {
+fn check_first_block<const D: usize>(shape: &impl GpuShape<D>, size: f64) {
     let Some(gpu) = gpu() else { return };
-    let sphere = Sphere::new(1.0, [0.0; 3]).unwrap();
     let (n, seed) = (3 * BLOCK + 5, 7);
-    let inside = sphere.sample_interior(n, seed);
-    let on_surface = sphere.sample_surface(n, seed);
+    let inside = shape.sample_interior(n, seed);
+    let on_surface = shape.sample_surface(n, seed);
     for first in 0..4 {
         let points = gpu.allocate(n - first * BLOCK).unwrap();
-        gpu.fill_interior_from(&sphere, &points, seed, first as u64)
+        gpu.fill_interior_from(shape, &points, seed, first as u64)
             .unwrap();
         let made = gpu.read(&points).unwrap();
-        compare(&made, &inside[first * BLOCK..], 1.0).unwrap();
-        gpu.fill_surface_from(&sphere, &points, seed, first as u64)
+        compare(&made, &inside[first * BLOCK..], size).unwrap();
+        gpu.fill_surface_from(shape, &points, seed, first as u64)
             .unwrap();
         let made = gpu.read(&points).unwrap();
-        compare(&made, &on_surface[first * BLOCK..], 1.0).unwrap();
+        compare(&made, &on_surface[first * BLOCK..], size).unwrap();
     }
+}
+
+#[test]
+fn first_block_skips_points() {
+    check_first_block(&Sphere::new(1.0, [0.0; 3]).unwrap(), 1.0);
+    let vertices = [[0.0; 3], [4.0, 0.0, 1.0], [1.0, 3.0, 2.0]];
+    check_first_block(&Triangle3D::new(vertices).unwrap(), 4.0);
+    let vertices = [[0.0; 3], [4.0, 0.0, 0.0], [0.0, 3.0, 0.0], [0.0, 0.0, 1.0]];
+    check_first_block(&Tetrahedron::new(vertices).unwrap(), 4.0);
+    check_first_block(&Cone::new(1.0, 2.0, [0.0; 3]).unwrap(), 2.0);
+    check_first_block(&Capsule::new(1.0, 3.0, [0.0; 3]).unwrap(), 3.0);
+    check_first_block(&Torus::new(1.5, 1.0, [0.0; 3]).unwrap(), 2.5);
+    check_first_block(&Ellipsoid::new([4.0, 2.0, 1.0], [0.0; 3]).unwrap(), 4.0);
+    check_first_block(&star(100, [0.0; 2]), 2.0);
 }
 
 /// The number of a block has 64 bits, but the GPU adds two 32-bit halves.
@@ -398,6 +500,19 @@ fn almost_equal_choices_are_rare() {
         changed += compare_or(&points, &cpu, 2.5, others).unwrap().1;
     }
     println!("torus: {changed} of {} points at the mirror place", 4 * N);
+    check_changed(changed, 4 * N);
+
+    let radii = [4.0, 2.0, 1.0];
+    let ellipsoid = Ellipsoid::new(radii, [0.0; 3]).unwrap();
+    let mut changed = 0;
+    for seed in 0..4 {
+        let points = gpu.sample_surface(&ellipsoid, N, seed).unwrap();
+        let points = gpu.read(&points).unwrap();
+        let others = |i| later_candidates(radii, seed, i);
+        let cpu = ellipsoid.sample_surface(N, seed);
+        changed += compare_or(&points, &cpu, 4.0, others).unwrap().1;
+    }
+    println!("ellipsoid: {changed} of {} points at another place", 4 * N);
     check_changed(changed, 4 * N);
 }
 

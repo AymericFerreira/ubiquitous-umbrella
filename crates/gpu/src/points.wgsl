@@ -5,6 +5,7 @@
 // - DRAWS: random numbers used per point, 1 to 4
 // - BLOCK: points per random stream, the same as on the CPU
 // - point(i): makes one of the 8 points of `start`
+// - prepare(stream, first): more work at the end of `start`, for some shapes
 
 struct Place {
     // A coordinate in f64 is split in two f32, so that a shape far from 0
@@ -39,10 +40,10 @@ fn rotate_left(v: vec4u, bits: u32) -> vec4u {
 }
 
 // Writes the 8 draws of one ChaCha8 block. The layout is the one of the
-// rand_chacha crate: constants, key, 64-bit counter, 64-bit stream.
-fn chacha8(counter: u32, stream: vec2u, to: u32) {
+// rand_chacha crate: constants, key, then the 64-bit counter and the 64-bit
+// stream, which are `position`.
+fn chacha8(position: vec4u, to: u32) {
     let constants = vec4u(0x61707865u, 0x3320646eu, 0x79622d32u, 0x6b206574u);
-    let position = vec4u(counter, 0u, stream);
     var a = constants;
     var b = params.key[0];
     var c = params.key[1];
@@ -229,6 +230,11 @@ fn sphere_surface(i: u32) -> vec3f {
     return at(0u, params.sizes[0].x * unit_sphere(draws[i], draws[i + 1u]));
 }
 
+fn ellipsoid_interior(i: u32) -> vec3f {
+    let r = cube_root(unit(draws[i]));
+    return at(0u, params.sizes[0].xyz * (r * unit_sphere(draws[i + 1u], draws[i + 2u])));
+}
+
 fn cuboid_interior(i: u32) -> vec3f {
     let along = vec3f(centered(draws[i]), centered(draws[i + 1u]), centered(draws[i + 2u]));
     return at(0u, params.sizes[0].xyz * along);
@@ -358,6 +364,7 @@ fn start(first: u32) {
     let stream = vec2u(low, params.stream_high + carry);
     let counter = (first % BLOCK) / POINTS * DRAWS;
     for (var i = 0u; i < DRAWS; i++) {
-        chacha8(counter + i, stream, i * 8u);
+        chacha8(vec4u(counter + i, 0u, stream), i * 8u);
     }
+    prepare(stream, first % BLOCK);
 }

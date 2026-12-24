@@ -438,8 +438,10 @@ fn compile(device: &wgpu::Device, kernel: &Kernel) -> wgpu::ComputePipeline {
         force_loop_bounding: false,
         ..wgpu::ShaderRuntimeChecks::checked()
     };
-    // SAFETY: the shader must have no infinite loop. Each of its loops counts
-    // up to a constant, or halves a number.
+    // SAFETY: the shader must have no infinite loop. Its loops count up to a
+    // constant or halve a number. One loop, for the ellipsoid, waits for a
+    // good draw. At least 86 % of the draws are good, and `check_range` keeps
+    // out the values that could change this.
     let module = unsafe { device.create_shader_module_trusted(shader, checks) };
     device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
         label: Some(kernel.name),
