@@ -488,7 +488,7 @@ export const SHAPES: Shape[] = [
     parameters: (v) => [...v.radii!, 0, 0, 0],
     extent: (v) => stretchedSphere(...(v.radii as [number, number, number])),
     lines: () => [],
-    view: [-90, 15],
+    view: [-70, 18],
     slice: "y",
     wrong: {
       interior: [],
