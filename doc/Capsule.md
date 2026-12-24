@@ -135,6 +135,9 @@ points = center + np.column_stack([ring * np.cos(angle), ring * np.sin(angle), z
 ![Left: the two round ends are crowded. Right: the points are spread evenly.](images/capsule_surface.png)
 
 The picture shows the front half of a long capsule.
+Both capsules look denser near the outline.
+This is only an effect of the view: there, we see the skin almost from its edge.
+
 On the left, the round ends are crowded.
 They get two thirds of the points, but they have much less than two thirds of the area.
 

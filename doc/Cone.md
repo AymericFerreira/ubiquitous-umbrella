@@ -129,6 +129,9 @@ points = center + np.column_stack([r * np.cos(angle), r * np.sin(angle), z])
 ![Left: points crowd near the tip. Right: points are spread evenly on the side.](images/cone_surface.png)
 
 The picture shows the front half of the side.
+Both cones look denser near the left and right edges.
+This is only an effect of the view: there, we see the skin almost from its edge.
+
 On the left, the tip is crowded.
 The rings near the tip are short, but they get as many points as the long rings near the base.
 

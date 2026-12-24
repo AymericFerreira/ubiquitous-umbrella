@@ -77,6 +77,8 @@ points = center + radii * directions  # wrong
 ![Left: points crowd at the two ends of a long ellipsoid. Right: points are spread evenly.](images/ellipsoid_surface.png)
 
 The top row shows the front half of a long ellipsoid, from the side.
+Both ellipsoids look denser near the outline.
+This is only an effect of the view: there, we see the skin almost from its edge.
 The bars show how crowded each part is: the number of points, divided by the number that its area should get.
 A fair part is at 1.
 With the wrong method, the two ends have about 2 times too many points.
@@ -110,7 +112,7 @@ Where does it come from?
 1. Put a thin tile on the sphere at this point.
    Its area is $s$ and its thickness is $h$, so its volume is $s h$.
 2. Stretching multiplies its volume by $a b c$.
-   The new volume is $a b c \, s h$.
+   The new volume is $a b c \times s h$.
 3. Stretching also changes its thickness.
    The new thickness is $h$ divided by the square root in the formula.
    This comes from the distance between two parallel planes: the planes that touch the bottom and the top of the tile.

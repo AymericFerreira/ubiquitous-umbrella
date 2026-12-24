@@ -112,7 +112,7 @@ print(stats.kstest((x**2 + y**2) / 2.5**2, "uniform").pvalue > 0.001)  # True
 | [Capsule](Capsule.md), interior | the part of the volume below the point; the part of the area of its slice that is closer to the axis; the angle |
 | [Ellipsoid](Ellipsoid.md), interior | divide x, y and z by their radii, then use the numbers of the sphere |
 | [Ellipsoid](Ellipsoid.md), surface | the part of the area above the point, and the part of its strip before the point. There is no simple formula: add the areas of many small triangles. |
-| [Torus](Torus.md), surface | $(\theta + \frac{r}{R} \sin\theta) / 2\pi$, where $\theta$ is the angle around the tube; the angle around the ring |
+| [Torus](Torus.md), surface | $(\theta + \frac{r}{R} \sin\theta) / 2\pi$, where $\theta$ is the angle around the tube, from 0 to $2\pi$, and 0 is on the outer side; the angle around the ring |
 | [Triangle](Triangle.md), interior | with $P = A + s (B - A) + t (C - A)$: $(s + t)^2$ and $t / (s + t)$ |
 | [Tetrahedron](Tetrahedron.md), interior | $k^3$, where $k$ is the distance from A as a share of the way to the face BCD; the two numbers of the triangle for the slice at $k$ |
 | [Polygon](Polygon.md), interior | the part of the area on the left of the point; the position in the vertical line through the point |

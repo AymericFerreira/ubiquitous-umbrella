@@ -75,6 +75,7 @@ Look at one cut through the tube:
 ![A cut through the tube. A point at distance d on the inner side makes a short ring. Its mirror point on the outer side makes a long ring.](images/torus_mirror.png)
 
 Take two mirror points, at the same distance $d$ from the middle line of the tube.
+They can be inside the tube, as in this drawing, or on its skin.
 When we turn around the axis, each point draws a ring.
 
 - The inner point draws a short ring, of length $2 \pi (R - d)$.
