@@ -29,6 +29,20 @@ impl Cuboid {
         })
     }
 
+    pub fn size(&self) -> [f64; 3] {
+        self.size
+    }
+
+    pub fn center(&self) -> [f64; 3] {
+        self.center
+    }
+
+    /// For the GPU crate, which must pick the same face as this crate.
+    #[doc(hidden)]
+    pub fn face_limits(&self) -> [f64; 2] {
+        self.face_limits
+    }
+
     /// Places a point from the unit cube, centered on 0, in the cuboid.
     #[inline]
     fn at(&self, unit: [f64; 3]) -> [f64; 3] {

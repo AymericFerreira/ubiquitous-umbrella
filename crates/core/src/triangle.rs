@@ -33,6 +33,16 @@ impl Triangle {
             edge_limits: [lengths[0] / total, (lengths[0] + lengths[1]) / total],
         })
     }
+
+    pub fn vertices(&self) -> [[f64; 2]; 3] {
+        self.vertices
+    }
+
+    /// For the GPU crate, which must pick the same edge as this crate.
+    #[doc(hidden)]
+    pub fn edge_limits(&self) -> [f64; 2] {
+        self.edge_limits
+    }
 }
 
 impl Shape<2> for Triangle {

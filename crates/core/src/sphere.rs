@@ -20,6 +20,14 @@ impl Sphere {
         Ok(Self { radius, center })
     }
 
+    pub fn radius(&self) -> f64 {
+        self.radius
+    }
+
+    pub fn center(&self) -> [f64; 3] {
+        self.center
+    }
+
     /// Returns a uniform point at distance `r` from the center.
     ///
     /// Archimedes: slices of a sphere with the same height have the same

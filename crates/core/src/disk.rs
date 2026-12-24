@@ -20,6 +20,14 @@ impl Disk {
         Ok(Self { radius, center })
     }
 
+    pub fn radius(&self) -> f64 {
+        self.radius
+    }
+
+    pub fn center(&self) -> [f64; 2] {
+        self.center
+    }
+
     #[inline]
     fn at(&self, r: f64, angle: f64) -> [f64; 2] {
         let (sin, cos) = angle.sin_cos();

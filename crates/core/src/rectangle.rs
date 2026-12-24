@@ -25,6 +25,20 @@ impl Rectangle {
         })
     }
 
+    pub fn size(&self) -> [f64; 2] {
+        self.size
+    }
+
+    pub fn center(&self) -> [f64; 2] {
+        self.center
+    }
+
+    /// For the GPU crate, which must pick the same side as this crate.
+    #[doc(hidden)]
+    pub fn along_x(&self) -> f64 {
+        self.along_x
+    }
+
     /// Places a point from the unit square, centered on 0, in the rectangle.
     #[inline]
     fn at(&self, unit: [f64; 2]) -> [f64; 2] {
