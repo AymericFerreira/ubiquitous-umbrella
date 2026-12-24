@@ -58,10 +58,10 @@ impl Shape<3> for Cylinder {
         let on_side = random.unit() < self.side;
         let angle = random.range(0.0, TAU);
         let level = random.range(-0.5, 0.5);
+        let r = self.radius * random.unit().sqrt();
         if on_side {
             self.at(self.radius, angle, level)
         } else {
-            let r = self.radius * random.unit().sqrt();
             self.at(r, angle, 0.5f64.copysign(level))
         }
     }

@@ -14,6 +14,10 @@ pub const BLOCK: usize = 16_384;
 const SURFACE_STREAMS: u64 = 1 << 63;
 
 /// A shape in `D` dimensions that can give uniform random points.
+///
+/// When a direct formula exists, a point function should always use the same
+/// number of random numbers. Then the numbers of point `i` are at a known
+/// place, and a GPU can compute each point alone.
 pub trait Shape<const D: usize>: Sync {
     /// Returns one uniform point inside the shape.
     fn interior_point(&self, random: &mut Uniform) -> [f64; D];
