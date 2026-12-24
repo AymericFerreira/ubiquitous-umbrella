@@ -21,6 +21,22 @@ pub struct Kernel {
     pub draws: u32,
 }
 
+impl Kernel {
+    /// The WGSL code that makes the points.
+    pub fn source(&self) -> String {
+        let Self { name, dim, draws } = self;
+        let block = ubiquitous_umbrella::BLOCK;
+        let body = include_str!("points.wgsl");
+        format!(
+            "const DIM = {dim}u;
+            const DRAWS = {draws}u;
+            const BLOCK = {block}u;
+            fn point(i: u32) -> vec3f {{ return {name}(i * DRAWS); }}
+            {body}"
+        )
+    }
+}
+
 const fn kernel(name: &'static str, dim: u32, draws: u32) -> Kernel {
     Kernel { name, dim, draws }
 }

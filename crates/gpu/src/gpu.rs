@@ -13,8 +13,8 @@ const WORKGROUP: u32 = 256;
 /// go past this limit: 65535 rows hold more points than any buffer.
 const ROW: u32 = 256;
 
-/// Points made by one invocation. It is the same number in the shader.
-const POINTS_PER_INVOCATION: u32 = 8;
+/// Points that one invocation makes, after one call of `start` in the shader.
+pub const POINTS_PER_INVOCATION: u32 = 8;
 
 /// Size of each buffer used to copy points to normal memory.
 const STAGING_BYTES: u64 = 32 << 20;
@@ -178,7 +178,7 @@ impl Gpu {
         points: &Points<D>,
         seed: u64,
     ) -> Result<(), Error> {
-        self.fill(shape, false, points, seed)
+        self.fill_interior_from(shape, points, seed, 0)
     }
 
     /// Replaces all the points with uniform points on the boundary.
@@ -188,7 +188,32 @@ impl Gpu {
         points: &Points<D>,
         seed: u64,
     ) -> Result<(), Error> {
-        self.fill(shape, true, points, seed)
+        self.fill_surface_from(shape, points, seed, 0)
+    }
+
+    /// Like [`Gpu::fill_interior`], but skips the first blocks of the seed.
+    /// The points are the ones that a long request has after `first_block`
+    /// times [`BLOCK`](ubiquitous_umbrella::BLOCK) points. Requests that use
+    /// other blocks never share a random number.
+    pub fn fill_interior_from<const D: usize>(
+        &self,
+        shape: &impl GpuShape<D>,
+        points: &Points<D>,
+        seed: u64,
+        first_block: u64,
+    ) -> Result<(), Error> {
+        self.fill(shape, false, points, seed, first_block)
+    }
+
+    /// Like [`Gpu::fill_interior_from`], for the boundary.
+    pub fn fill_surface_from<const D: usize>(
+        &self,
+        shape: &impl GpuShape<D>,
+        points: &Points<D>,
+        seed: u64,
+        first_block: u64,
+    ) -> Result<(), Error> {
+        self.fill(shape, true, points, seed, first_block)
     }
 
     fn fill<const D: usize, S: GpuShape<D>>(
@@ -197,10 +222,11 @@ impl Gpu {
         surface: bool,
         points: &Points<D>,
         seed: u64,
+        first_block: u64,
     ) -> Result<(), Error> {
         // `allocate` made sure that the number of points fits.
         let count = points.len as u32;
-        let params = Params::new(&shape.values(), surface, count, seed)?;
+        let params = Params::new(&shape.values(), surface, count, seed, first_block)?;
         if count == 0 {
             return Ok(());
         }
@@ -384,20 +410,16 @@ struct Copy<'a> {
 }
 
 fn compile(device: &wgpu::Device, kernel: &Kernel) -> wgpu::ComputePipeline {
-    let Kernel { name, dim, draws } = kernel;
-    let block = ubiquitous_umbrella::BLOCK;
-    let body = include_str!("shader.wgsl");
+    let points = kernel.source();
+    let fill = include_str!("fill.wgsl");
     let source = format!(
-        "const DIM = {dim}u;
-        const DRAWS = {draws}u;
-        const BLOCK = {block}u;
-        const ROW = {ROW}u;
+        "const ROW = {ROW}u;
         const WORKGROUP = {WORKGROUP}u;
-        fn point(first: u32) -> vec3f {{ return {name}(first); }}
-        {body}"
+        {points}
+        {fill}"
     );
     let shader = wgpu::ShaderModuleDescriptor {
-        label: Some(name),
+        label: Some(kernel.name),
         source: wgpu::ShaderSource::Wgsl(source.into()),
     };
     // By default, wgpu adds a counter to each loop, in case it never ends.
@@ -411,7 +433,7 @@ fn compile(device: &wgpu::Device, kernel: &Kernel) -> wgpu::ComputePipeline {
     // up to a constant.
     let module = unsafe { device.create_shader_module_trusted(shader, checks) };
     device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-        label: Some(name),
+        label: Some(kernel.name),
         layout: None,
         module: &module,
         entry_point: Some("main"),

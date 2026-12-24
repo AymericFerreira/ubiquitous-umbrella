@@ -14,10 +14,11 @@ const SURFACE_STREAMS: u64 = 1 << 63;
 #[derive(Clone, Copy, Pod, Zeroable)]
 pub struct Params {
     key: [u32; 8],
+    stream_low: u32,
     stream_high: u32,
     count: u32,
     /// WGSL starts a vec4 at a multiple of 16 bytes.
-    padding: [u32; 2],
+    padding: u32,
     limits: [u32; 4],
     /// For each place: the high parts, then the low parts.
     places: [[[f32; 4]; 2]; 3],
@@ -25,21 +26,32 @@ pub struct Params {
 }
 
 impl Params {
-    pub fn new(values: &Values, surface: bool, count: u32, seed: u64) -> Result<Self, Error> {
+    pub fn new(
+        values: &Values,
+        surface: bool,
+        count: u32,
+        seed: u64,
+        first_block: u64,
+    ) -> Result<Self, Error> {
         check_range(values)?;
+        // The blocks must not run into the streams of the surface.
+        if first_block > SURFACE_STREAMS - (1 << 32) {
+            return Err(Error::EndOfStream);
+        }
         // Let the CPU crate's generator make the key, so it is the same.
         let seed = ChaCha8Rng::seed_from_u64(seed).get_seed();
         let mut key = [0; 8];
         for (word, bytes) in key.iter_mut().zip(seed.as_chunks::<4>().0) {
             *word = u32::from_le_bytes(*bytes);
         }
-        let first_stream = if surface { SURFACE_STREAMS } else { 0 };
+        let first_stream = first_block + if surface { SURFACE_STREAMS } else { 0 };
         let [a, b] = values.limits.map(whole);
         Ok(Self {
             key,
+            stream_low: first_stream as u32,
             stream_high: (first_stream >> 32) as u32,
             count,
-            padding: [0; 2],
+            padding: 0,
             limits: [a as u32, (a >> 32) as u32, b as u32, (b >> 32) as u32],
             places: values
                 .places

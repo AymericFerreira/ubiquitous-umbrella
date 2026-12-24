@@ -1,10 +1,10 @@
-// The Rust code adds these at the top, one version per kind of point:
-// - DIM: numbers written per point, 2 or 3
+// Makes points. Another shader calls `start(first)`, then `point(0)` to
+// `point(7)`. The Rust code adds these at the top, one version per kind of
+// point:
+// - DIM: numbers per point, 2 or 3
 // - DRAWS: random numbers used per point, 1 to 4
 // - BLOCK: points per random stream, the same as on the CPU
-// - ROW: workgroups in one row of a dispatch
-// - WORKGROUP: invocations in one workgroup
-// - point(first): makes one point from the draws that start at `first`
+// - point(i): makes one of the 8 points of `start`
 
 struct Place {
     // A coordinate in f64 is split in two f32, so that a shape far from 0
@@ -15,6 +15,8 @@ struct Place {
 
 struct Params {
     key: array<vec4u, 2>,
+    // The random stream of the first point, as a u64.
+    stream_low: u32,
     stream_high: u32,
     count: u32,
     // Two limits between 0 and 1, as 53-bit whole numbers: low, high, low, high.
@@ -24,9 +26,6 @@ struct Params {
 }
 
 @group(0) @binding(0) var<uniform> params: Params;
-// Plain f32, because an array of vec3f has a hole after each point.
-@group(0) @binding(1) var<storage, read_write> out: array<f32>;
-
 // 8 points use exactly DRAWS blocks of ChaCha, so no block is computed twice.
 const POINTS = 8u;
 
@@ -39,9 +38,9 @@ fn rotate_left(v: vec4u, bits: u32) -> vec4u {
 
 // Writes the 8 draws of one ChaCha8 block. The layout is the one of the
 // rand_chacha crate: constants, key, 64-bit counter, 64-bit stream.
-fn chacha8(counter: u32, stream: u32, to: u32) {
+fn chacha8(counter: u32, stream: vec2u, to: u32) {
     let constants = vec4u(0x61707865u, 0x3320646eu, 0x79622d32u, 0x6b206574u);
-    let position = vec4u(counter, 0u, stream, params.stream_high);
+    let position = vec4u(counter, 0u, stream);
     var a = constants;
     var b = params.key[0];
     var c = params.key[1];
@@ -245,27 +244,14 @@ fn cylinder_surface(i: u32) -> vec3f {
     return cylinder_at(r, draws[i + 1u], select(end(level), centered(level), on_side));
 }
 
-@compute @workgroup_size(WORKGROUP)
-fn main(
-    @builtin(workgroup_id) group: vec3u,
-    @builtin(local_invocation_index) local: u32,
-) {
-    let first = ((group.y * ROW + group.x) * WORKGROUP + local) * POINTS;
-    if first >= params.count {
-        return;
-    }
+// Prepares the points `first` to `first + 7`. `first` is a multiple of 8.
+fn start(first: u32) {
+    let low = params.stream_low + first / BLOCK;
+    // The sum wrapped around when it is smaller than one of its parts.
+    let carry = select(0u, 1u, low < params.stream_low);
+    let stream = vec2u(low, params.stream_high + carry);
     let counter = (first % BLOCK) / POINTS * DRAWS;
     for (var i = 0u; i < DRAWS; i++) {
-        chacha8(counter + i, first / BLOCK, i * 8u);
-    }
-    for (var i = 0u; i < POINTS; i++) {
-        let index = first + i;
-        if index >= params.count {
-            return;
-        }
-        let p = point(i * DRAWS);
-        for (var axis = 0u; axis < DIM; axis++) {
-            out[index * DIM + axis] = p[axis];
-        }
+        chacha8(counter + i, stream, i * 8u);
     }
 }

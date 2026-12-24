@@ -5,7 +5,7 @@
 
 use std::sync::OnceLock;
 
-use ubiquitous_umbrella::{Cuboid, Cylinder, Disk, Rectangle, Shape, Sphere, Triangle};
+use ubiquitous_umbrella::{Cuboid, Cylinder, Disk, Rectangle, Shape, Sphere, Triangle, BLOCK};
 use ubiquitous_umbrella_gpu::{Error, Gpu, GpuShape};
 
 /// Allowed error of the point relative to the center, in units of
@@ -132,6 +132,48 @@ fn cylinder() {
     check("cylinder", &shape, 1.5);
     let shape = Cylinder::new(0.2, 6.0, [-9.9, 80.8, 700.7]).unwrap();
     check("far cylinder", &shape, 6.0);
+}
+
+/// Skipping blocks must give the later points of one long request.
+#[test]
+fn first_block_skips_points() {
+    let Some(gpu) = gpu() else { return };
+    let sphere = Sphere::new(1.0, [0.0; 3]).unwrap();
+    let (n, seed) = (3 * BLOCK + 5, 7);
+    let inside = sphere.sample_interior(n, seed);
+    let on_surface = sphere.sample_surface(n, seed);
+    for first in 0..4 {
+        let points = gpu.allocate(n - first * BLOCK).unwrap();
+        gpu.fill_interior_from(&sphere, &points, seed, first as u64)
+            .unwrap();
+        let made = gpu.read(&points).unwrap();
+        compare(&made, &inside[first * BLOCK..], 1.0).unwrap();
+        gpu.fill_surface_from(&sphere, &points, seed, first as u64)
+            .unwrap();
+        let made = gpu.read(&points).unwrap();
+        compare(&made, &on_surface[first * BLOCK..], 1.0).unwrap();
+    }
+}
+
+/// The number of a block has 64 bits, but the GPU adds two 32-bit halves.
+#[test]
+fn first_block_can_be_above_32_bits() {
+    let Some(gpu) = gpu() else { return };
+    let sphere = Sphere::new(1.0, [0.0; 3]).unwrap();
+    let make = |n, first| {
+        let points = gpu.allocate(n).unwrap();
+        gpu.fill_surface_from(&sphere, &points, 7, first).unwrap();
+        gpu.read(&points).unwrap()
+    };
+    // The first request crosses 2^32 in the shader, the second one does not.
+    let limit = 1 << 32;
+    let crossing = make(3 * BLOCK, limit - 1);
+    assert_eq!(crossing[BLOCK..], make(2 * BLOCK, limit));
+    assert_ne!(crossing[BLOCK..2 * BLOCK], make(BLOCK, 0));
+
+    let points = gpu.allocate::<3>(10).unwrap();
+    let end = gpu.fill_interior_from(&sphere, &points, 7, 1 << 63);
+    assert_eq!(end, Err(Error::EndOfStream));
 }
 
 /// A choice made on rounded numbers is wrong about once in 2^25 points. Then
