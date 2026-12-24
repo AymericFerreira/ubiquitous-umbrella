@@ -49,7 +49,7 @@ Every shape has the same two functions:
 
 - `sample_interior` gives points inside the shape.
 - `sample_surface` gives points on its boundary.
-  For a 2D shape, this is the outline.
+  For a flat shape, this is the outline.
 
 ### Use it in Rust
 
@@ -84,9 +84,16 @@ If you are new to this, start with the disk.
 | [Disk](doc/Disk.md) | 2D | `Disk(radius, center)` |
 | [Rectangle](doc/Rectangle.md) | 2D | `Rectangle(size, center)` |
 | [Triangle](doc/Triangle.md) | 2D | `Triangle(a, b, c)` |
+| [Polygon](doc/Polygon.md) | 2D | `Polygon(vertices)` |
 | [Sphere](doc/Sphere.md) | 3D | `Sphere(radius, center)` |
 | [Cuboid](doc/Cuboid.md) | 3D | `Cuboid(size, center)` |
 | [Cylinder](doc/Cylinder.md) | 3D | `Cylinder(radius, height, center)` |
+| [Cone](doc/Cone.md) | 3D | `Cone(radius, height, center)` |
+| [Capsule](doc/Capsule.md) | 3D | `Capsule(radius, height, center)` |
+| [Ellipsoid](doc/Ellipsoid.md) | 3D | `Ellipsoid(radii, center)` |
+| [Torus](doc/Torus.md) | 3D | `Torus(major_radius, minor_radius, center)` |
+| [Tetrahedron](doc/Tetrahedron.md) | 3D | `Tetrahedron(a, b, c, d)` |
+| [Triangle in 3D](doc/Triangle.md#a-triangle-in-3d-and-meshes) | 3D | `Triangle3D(a, b, c)` |
 
 One more lesson explains [how to check that points are uniform](doc/Uniformity.md).
 
