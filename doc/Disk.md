@@ -69,7 +69,7 @@ The number of points must follow the area, not the distance.
 ```
 
 3. Take a uniform random number $u$ between 0 and 1.
-   It is smaller than any value $v$ with probability $v$.
+   For any value $v$ between 0 and 1, $u$ is smaller than $v$ with probability $v$.
 4. So we want $u$ to play the role of $r^2 / R^2$.
    We write $u = r^2 / R^2$.
 5. We solve for $r$:
@@ -142,8 +142,8 @@ points = center + np.column_stack([x, y])
 
 ![Left: few points on the left and right of the circle. Right: points all around the circle.](images/disk_surface.png)
 
-The points are on the circle.
-A bar outside the circle shows how many points are in its part of the circle.
+The picture shows the first 300 points on the circle.
+Each bar outside counts the points in its part of the circle, for 3000 points.
 With the wrong method, the left and right parts are almost empty.
 
 Why?

@@ -92,7 +92,7 @@ One more lesson explains [how to check that points are uniform](doc/Uniformity.m
 
 ### Seeds
 
-A seed is a whole number that fixes the random points.
+A seed is a whole number, 0 or more, that fixes the random points.
 
 - The same seed gives the same points, with any number of threads.
 - Another seed gives other points.

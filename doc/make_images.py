@@ -10,10 +10,6 @@ Install the package, numpy and matplotlib, then run:
 
 from pathlib import Path
 
-import matplotlib
-
-matplotlib.use("Agg")
-
 import matplotlib.pyplot as plt
 import numpy as np
 
@@ -103,7 +99,7 @@ def disk_interior():
 
 def disk_surface():
     rng = np.random.default_rng(SEED)
-    n = 600
+    n = 3000
     x = rng.uniform(-1, 1, n)
     wrong = np.column_stack([x, rng.choice([-1, 1], n) * np.sqrt(1 - x**2)])
     right = Disk().sample_surface(n, seed=SEED)
@@ -117,6 +113,7 @@ def disk_surface():
         counts, _ = np.histogram(turn, bins=sectors, range=(0, TAU))
         for middle, count in zip(middles, counts):
             # A bar outside the circle shows the number of points of its sector.
+            # The circle itself shows only some points, or it would look full.
             start, end = 1.06, 1.06 + 0.4 * count / (n / sectors)
             half = 0.4 * TAU / sectors
             angle = middle + np.array([-half, half, half, -half])
@@ -124,7 +121,7 @@ def disk_surface():
             ax.fill(r * np.cos(angle), r * np.sin(angle), color=color, alpha=0.45, linewidth=0)
         outline(ax, *circle())
         bare(ax, (-1.85, 1.85), (-1.85, 1.85))
-        dots(ax, *points.T, color, size=7)
+        dots(ax, *points[:300].T, color, size=7)
     title(axes[0], "Wrong: uniform x", WRONG)
     title(axes[1], "Right: uniform angle", RIGHT)
     save(fig, "disk_surface.png")

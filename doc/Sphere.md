@@ -25,7 +25,8 @@ Each row is one point: x, y, then z.
 
 We can find any place on Earth with two angles.
 One angle goes around the axis, like the longitude.
-The other angle goes from the north pole (0) to the south pole ($\pi$).
+The other angle starts at the north pole, where it is 0.
+It ends at the south pole, where it is $\pi$.
 It looks natural to pick both angles uniformly:
 
 ```python
