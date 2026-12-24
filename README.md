@@ -22,3 +22,6 @@ and the mathematical background to understand everything.
 2.4 [Tetrahedron](https://github.com/AymericFerreira/ubiquitous-umbrella/blob/master/doc/Tetrahedron.md) (not done yet)
 
 Drawing by Sylvia Plath (https://en.wikipedia.org/wiki/Sylvia_Plath)
+
+### License
+You can use this project under the [MIT license](LICENSE-MIT) or the [Apache License 2.0](LICENSE-APACHE), as you prefer.
