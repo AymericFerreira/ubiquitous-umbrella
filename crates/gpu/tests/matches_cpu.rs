@@ -31,7 +31,9 @@ fn gpu() -> Option<&'static Gpu> {
     .as_ref()
 }
 
-/// Returns the largest error, in the unit of [`TOLERANCE`].
+/// Returns the largest difference in one coordinate. It fails when a
+/// difference is above `TOLERANCE` steps of `f32::EPSILON * size`, plus the
+/// half step that writing the coordinate as f32 costs.
 fn compare<const D: usize>(gpu: &[[f32; D]], cpu: &[[f64; D]], size: f64) -> Result<f64, String> {
     if gpu.len() != cpu.len() {
         return Err(format!("{} points, not {}", gpu.len(), cpu.len()));
@@ -40,13 +42,12 @@ fn compare<const D: usize>(gpu: &[[f32; D]], cpu: &[[f64; D]], size: f64) -> Res
     let mut largest = 0.0f64;
     for (i, (g, c)) in gpu.iter().zip(cpu).enumerate() {
         for axis in 0..D {
-            // Writing the result as f32 costs half a unit of the result.
-            let writing = 0.5 * unit * c[axis].abs();
-            let error = (f64::from(g[axis]) - c[axis]).abs() - writing;
-            if error.is_nan() || error > TOLERANCE * unit * size {
+            let difference = (f64::from(g[axis]) - c[axis]).abs();
+            let allowed = unit * (TOLERANCE * size + 0.5 * c[axis].abs());
+            if difference.is_nan() || difference > allowed {
                 return Err(format!("point {i}: GPU {g:?}, CPU {c:?}"));
             }
-            largest = largest.max(error / (unit * size));
+            largest = largest.max(difference);
         }
     }
     Ok(largest)
@@ -83,7 +84,7 @@ fn check<const D: usize>(name: &str, shape: &impl GpuShape<D>, size: f64) {
         }
     }
     println!(
-        "{name}: largest error {:.2} interior, {:.2} surface",
+        "{name}: largest difference {:.2e} interior, {:.2e} surface",
         largest[0], largest[1]
     );
 }
@@ -146,10 +147,11 @@ fn choices_are_exact() {
     for seed in 0..4 {
         let points = gpu.sample_interior(&triangle, N, seed).unwrap();
         let cpu = triangle.sample_interior(N, seed);
-        compare(&gpu.read(&points).unwrap(), &cpu, 1.0).unwrap();
+        let a = compare(&gpu.read(&points).unwrap(), &cpu, 1.0).unwrap();
         let points = gpu.sample_surface(&cuboid, N, seed).unwrap();
         let cpu = cuboid.sample_surface(N, seed);
-        compare(&gpu.read(&points).unwrap(), &cpu, 3.3).unwrap();
+        let b = compare(&gpu.read(&points).unwrap(), &cpu, 3.3).unwrap();
+        println!("largest difference {a:.2e} triangle, {b:.2e} cuboid");
     }
 }
 
