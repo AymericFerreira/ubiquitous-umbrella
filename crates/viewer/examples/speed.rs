@@ -80,8 +80,8 @@ fn main() -> Result<(), Error> {
     Ok(())
 }
 
-/// The same points take longer when they are spread over more pixels, because
-/// fewer of the counters are in the fast memory of the GPU.
+/// The same points take longer when they are spread over more pixels. The likely
+/// reason is that fewer of the counters are in the fast memory of the GPU.
 fn measure_zoom(renderer: &mut Renderer) -> Result<(), Error> {
     println!("\nSphere surface, 100 million points, by zoom");
     println!(

@@ -84,7 +84,7 @@ fn every_shape_is_complete_and_in_the_middle() {
                 pictures.push(counts);
             }
             // The shaders do the same work. But the raster hardware rounds
-            // places to 1/256 of a pixel, so about 2 in 256 points near the
+            // places to 1/256 of a pixel, so about 1 in 256 points near the
             // edge of a pixel can go to the next one.
             for (other, limit) in [(&pictures[1], POINTS / 1000), (&pictures[2], POINTS / 128)] {
                 let moved = moved(&pictures[0], other);
@@ -246,7 +246,7 @@ fn build_up_becomes_the_stored_picture() {
     assert_eq!(renderer.total(), 6 * POINTS);
     let stored = Scene {
         points: 6 * POINTS,
-        ..scene(ShapeName::Sphere, Mode::Stored, Draw::Direct)
+        ..scene(ShapeName::Sphere, Mode::Stored, Draw::Compute)
     };
     assert_eq!(sum, counts(&mut renderer, &stored, true));
 
@@ -275,6 +275,7 @@ fn a_pixel_can_count_billions() {
     let middle = counts.len() / 2;
     assert_eq!(counts[middle], 4_500_000_000);
     assert_eq!(counts.iter().sum::<u64>(), 4_500_000_000);
+    assert_eq!(renderer.total(), 4_500_000_000);
 }
 
 #[test]
