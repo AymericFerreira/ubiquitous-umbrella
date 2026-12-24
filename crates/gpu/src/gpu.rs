@@ -346,7 +346,7 @@ impl Gpu {
     ) -> Result<(), Error> {
         debug_assert_eq!(out.len() as u64, points.bytes());
         let mut chunks = out.chunks_mut(STAGING_BYTES as usize).enumerate();
-        let mut start = |(index, chunk): (usize, _)| {
+        let start = |(index, chunk): (usize, _)| {
             self.start_copy(
                 points,
                 index as u64 * STAGING_BYTES,
@@ -354,10 +354,10 @@ impl Gpu {
                 chunk,
             )
         };
-        let mut running = chunks.next().map(&mut start).transpose()?;
+        let mut running = chunks.next().map(start).transpose()?;
         while let Some(copy) = running {
             // Start the next copy first, so the GPU works while the CPU does.
-            let next = chunks.next().map(&mut start).transpose()?;
+            let next = chunks.next().map(start).transpose()?;
             self.finish_copy(copy)?;
             running = next;
         }
