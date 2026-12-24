@@ -9,6 +9,7 @@
 //! # Ok::<(), ubiquitous_umbrella::ShapeError>(())
 //! ```
 
+mod cone;
 mod cuboid;
 mod cylinder;
 mod disk;
@@ -23,6 +24,7 @@ mod tetrahedron;
 mod torus;
 mod triangle;
 
+pub use cone::Cone;
 pub use cuboid::Cuboid;
 pub use cylinder::Cylinder;
 pub use disk::Disk;

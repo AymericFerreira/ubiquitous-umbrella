@@ -1,6 +1,6 @@
 use ubiquitous_umbrella::{
-    Cuboid, Cylinder, Disk, Ellipsoid, Polygon, Rectangle, Shape, ShapeError, Sphere, Tetrahedron,
-    Torus, Triangle,
+    Cone, Cuboid, Cylinder, Disk, Ellipsoid, Polygon, Rectangle, Shape, ShapeError, Sphere,
+    Tetrahedron, Torus, Triangle,
 };
 
 fn sphere() -> Sphere {
@@ -282,4 +282,46 @@ fn toruses_can_be_huge_tiny_or_thin() {
         let wide = major + minor;
         assert_in_box(&torus, [-wide, -wide, -minor], [wide, wide, minor]);
     }
+}
+
+#[test]
+fn bad_cones_are_refused() {
+    for size in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        assert_eq!(
+            Cone::new(size, 1.0, [0.0; 3]),
+            Err(ShapeError::InvalidRadius)
+        );
+        assert_eq!(
+            Cone::new(1.0, size, [0.0; 3]),
+            Err(ShapeError::InvalidHeight)
+        );
+    }
+    assert_eq!(
+        Cone::new(1.0, 1.0, [0.0, 0.0, f64::INFINITY]),
+        Err(ShapeError::InvalidCenter)
+    );
+}
+
+#[test]
+fn cones_can_be_huge_tiny_or_thin() {
+    for (radius, height) in [
+        (1.7e308, 1.7e308),
+        (1e-300, 1e-300),
+        (1e300, 1e-300),
+        (1e-300, 1e300),
+    ] {
+        let cone = Cone::new(radius, height, [0.0; 3]).unwrap();
+        let top = height / 2.0;
+        assert_in_box(&cone, [-radius, -radius, -top], [radius, radius, top]);
+    }
+}
+
+#[test]
+fn the_tip_of_a_cone_is_at_the_top() {
+    let points = Cone::new(1.0, 2.0, [0.0; 3])
+        .unwrap()
+        .sample_interior(1000, 7);
+    assert!(points
+        .iter()
+        .all(|[x, y, z]| x.hypot(*y) <= (1.0 - z) / 2.0 + 1e-12));
 }

@@ -217,3 +217,17 @@ shape_class! {
         }
     }
 }
+
+shape_class! {
+    /// A cone in 3D, with its axis along z and its tip at the top.
+    ///
+    /// Its center is at half its height, like for a cylinder. Its surface is
+    /// the side and the base disk.
+    Cone {
+        #[new]
+        #[pyo3(signature = (radius=1.0, height=1.0, center=[0.0, 0.0, 0.0]))]
+        fn new(radius: f64, height: f64, center: [f64; 3]) -> PyResult<Self> {
+            core::Cone::new(radius, height, center).map(Self).map_err(value_error)
+        }
+    }
+}

@@ -54,3 +54,11 @@ class Torus(_Shape):
         minor_radius: float = 0.5,
         center: Sequence[float] = (0.0, 0.0, 0.0),
     ) -> None: ...
+
+class Cone(_Shape):
+    def __init__(
+        self,
+        radius: float = 1.0,
+        height: float = 1.0,
+        center: Sequence[float] = (0.0, 0.0, 0.0),
+    ) -> None: ...
