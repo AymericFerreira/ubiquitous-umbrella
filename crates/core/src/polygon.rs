@@ -64,6 +64,28 @@ impl Polygon {
             triangle_limits,
         })
     }
+
+    /// The vertices, in the order that was given.
+    pub fn vertices(&self) -> &[[f64; 2]] {
+        &self.vertices
+    }
+
+    /// For the GPU crate, which must pick the same edge as this crate.
+    #[doc(hidden)]
+    pub fn edge_limits(&self) -> &[f64] {
+        &self.edge_limits
+    }
+
+    /// Triangles that cover the polygon without overlap.
+    pub fn triangles(&self) -> &[[[f64; 2]; 3]] {
+        &self.triangles
+    }
+
+    /// For the GPU crate, which must pick the same triangle as this crate.
+    #[doc(hidden)]
+    pub fn triangle_limits(&self) -> &[f64] {
+        &self.triangle_limits
+    }
 }
 
 impl Shape<2> for Polygon {
