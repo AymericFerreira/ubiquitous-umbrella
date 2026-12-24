@@ -32,6 +32,24 @@ fn asking_for_more_points_keeps_the_first_ones() {
     }
 }
 
+/// The surface of an ellipsoid needs more random numbers for some points.
+#[test]
+fn points_do_not_depend_on_threads_or_on_the_request_for_an_ellipsoid() {
+    let ellipsoid = Ellipsoid::new([3.0, 1.0, 0.1], [0.0; 3]).unwrap();
+    let run = |threads| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()
+            .unwrap()
+            .install(|| ellipsoid.sample_surface(100_000, 7))
+    };
+    let long = run(1);
+    assert_eq!(long, run(8));
+    for n in [1, 16_384, 16_385, 40_000] {
+        assert_eq!(ellipsoid.sample_surface(n, 7), long[..n]);
+    }
+}
+
 #[test]
 fn blocks_and_seeds_give_different_points() {
     let points = sphere().sample_interior(16_384 * 2, 7);

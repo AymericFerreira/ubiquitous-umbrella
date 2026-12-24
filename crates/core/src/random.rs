@@ -16,6 +16,21 @@ impl Uniform {
         Self(rng)
     }
 
+    /// Returns other numbers of the same stream, far after the ones that all
+    /// the points use. Each place in the stream has its own detour.
+    ///
+    /// A point that needs more numbers than usual takes them from here. Then
+    /// the next points keep their places.
+    pub(crate) fn detour(&self) -> Self {
+        // A stream has 2^64 blocks of 16 words. A block of points uses far
+        // fewer than 2^32 of them. So detour n starts at block n * 2^32, and
+        // the next detour is too far to be reached.
+        let used = self.0.get_word_pos() / 2;
+        let mut rng = self.0.clone();
+        rng.set_word_pos(used << 36);
+        Self(rng)
+    }
+
     /// Returns a number from 0 (included) to 1 (excluded).
     #[inline]
     pub fn unit(&mut self) -> f64 {
@@ -28,5 +43,28 @@ impl Uniform {
     #[inline]
     pub fn range(&mut self, low: f64, high: f64) -> f64 {
         low + (high - low) * self.unit()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detours_have_their_own_numbers() {
+        let mut random = Uniform::new(1, 5);
+        let mut seen = Vec::new();
+        for _ in 0..100 {
+            let mut detour = random.detour();
+            // The first number of a stream is at the place of detour 0.
+            if !seen.is_empty() {
+                seen.extend((0..100).map(|_| detour.unit()));
+            }
+            seen.push(random.unit());
+        }
+        let mut straight = Uniform::new(1, 5);
+        assert!(seen.iter().step_by(101).all(|u| *u == straight.unit()));
+        seen.sort_by(f64::total_cmp);
+        assert!(seen.windows(2).all(|pair| pair[0] < pair[1]));
     }
 }

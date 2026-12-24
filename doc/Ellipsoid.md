@@ -179,6 +179,11 @@ It never goes below 50%.
 So we make less than 2 points for each point that we keep, on average.
 This is a good result for rejection.
 
+The package uses a small change of this method.
+Its first points are already a bit more crowded at the places with a large factor.
+So it throws away fewer points: it always keeps at least 86%.
+The result has the same law.
+
 Most other shapes in these lessons have a direct formula that throws nothing away.
 For the surface of an ellipsoid, there is no simple one.
 

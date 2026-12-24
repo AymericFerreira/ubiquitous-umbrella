@@ -129,6 +129,37 @@ fn surface_of_a_long_one() {
     assert!(surface_is_uniform([0.05, 0.03, 4.0]));
 }
 
+#[test]
+fn surface_of_an_almost_round_one() {
+    assert!(surface_is_uniform([1.0, 1.02, 0.97]));
+}
+
+/// Many more points, to see a much smaller error. The map is not exact
+/// enough for this, but the number of points above a height is known for a
+/// surface that is round around z.
+#[test]
+fn surface_is_uniform_with_many_points() {
+    let (wide, high) = (2.0, 1.0);
+    let ellipsoid = Ellipsoid::new([wide, wide, high], [0.0; 3]).unwrap();
+    // Area from the middle to the height z, from the known integral.
+    let k = (wide * wide - high * high) / high.powi(4);
+    let area = |z: f64| {
+        let s = (1.0 + k * z * z).sqrt();
+        z * s + (k.sqrt() * z).asinh() / k.sqrt()
+    };
+    let n = 20_000_000;
+    let mut heights: Vec<_> = ellipsoid
+        .sample_surface(n, 3)
+        .iter()
+        .map(|p| area(p[2]) / area(high) / 2.0 + 0.5)
+        .collect();
+    heights.sort_by(f64::total_cmp);
+    let gap = heights.iter().enumerate().fold(0.0f64, |gap, (i, v)| {
+        gap.max((v - (i as f64 + 0.5) / n as f64).abs())
+    });
+    assert!(gap * (n as f64).sqrt() < 1.95, "{gap}");
+}
+
 /// The known area of a sphere and of a very flat ellipsoid.
 #[test]
 fn map_measures_the_right_area() {
