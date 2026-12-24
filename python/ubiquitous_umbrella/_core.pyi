@@ -46,3 +46,11 @@ class Ellipsoid(_Shape):
     def __init__(
         self, radii: Sequence[float] = (1.0, 1.0, 1.0), center: Sequence[float] = (0.0, 0.0, 0.0)
     ) -> None: ...
+
+class Torus(_Shape):
+    def __init__(
+        self,
+        major_radius: float = 1.0,
+        minor_radius: float = 0.5,
+        center: Sequence[float] = (0.0, 0.0, 0.0),
+    ) -> None: ...

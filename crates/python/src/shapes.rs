@@ -202,3 +202,18 @@ shape_class! {
         }
     }
 }
+
+shape_class! {
+    /// A torus in 3D: a tube bent into a ring around the z axis.
+    ///
+    /// The major radius goes from the center of the ring to the middle of the
+    /// tube. The minor radius is the radius of the tube. It must not be
+    /// larger than the major radius. The interior is the inside of the tube.
+    Torus {
+        #[new]
+        #[pyo3(signature = (major_radius=1.0, minor_radius=0.5, center=[0.0, 0.0, 0.0]))]
+        fn new(major_radius: f64, minor_radius: f64, center: [f64; 3]) -> PyResult<Self> {
+            core::Torus::new(major_radius, minor_radius, center).map(Self).map_err(value_error)
+        }
+    }
+}

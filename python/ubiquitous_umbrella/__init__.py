@@ -9,6 +9,7 @@ from ._core import (
     Rectangle,
     Sphere,
     Tetrahedron,
+    Torus,
     Triangle,
 )
 
@@ -21,5 +22,6 @@ __all__ = [
     "Rectangle",
     "Sphere",
     "Tetrahedron",
+    "Torus",
     "Triangle",
 ]

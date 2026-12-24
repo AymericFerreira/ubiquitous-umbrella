@@ -1,6 +1,6 @@
 use ubiquitous_umbrella::{
     Cuboid, Cylinder, Disk, Ellipsoid, Polygon, Rectangle, Shape, ShapeError, Sphere, Tetrahedron,
-    Triangle,
+    Torus, Triangle,
 };
 
 fn sphere() -> Sphere {
@@ -252,5 +252,34 @@ fn ellipsoids_can_be_huge_tiny_or_thin() {
     ] {
         let ellipsoid = Ellipsoid::new(radii, [0.0; 3]).unwrap();
         assert_in_box(&ellipsoid, radii.map(|r| -r), radii);
+    }
+}
+
+#[test]
+fn bad_toruses_are_refused() {
+    for radius in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        for (major, minor) in [(radius, 1.0), (1.0, radius)] {
+            assert_eq!(
+                Torus::new(major, minor, [0.0; 3]),
+                Err(ShapeError::InvalidRadius)
+            );
+        }
+    }
+    assert_eq!(
+        Torus::new(1.0, 1.1, [0.0; 3]),
+        Err(ShapeError::MinorRadiusTooLarge)
+    );
+    assert_eq!(
+        Torus::new(1.0, 0.5, [f64::NAN, 0.0, 0.0]),
+        Err(ShapeError::InvalidCenter)
+    );
+}
+
+#[test]
+fn toruses_can_be_huge_tiny_or_thin() {
+    for (major, minor) in [(8e307, 8e307), (1e-300, 1e-300), (1e300, 1e-300)] {
+        let torus = Torus::new(major, minor, [0.0; 3]).unwrap();
+        let wide = major + minor;
+        assert_in_box(&torus, [-wide, -wide, -minor], [wide, wide, minor]);
     }
 }

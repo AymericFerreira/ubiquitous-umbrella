@@ -20,6 +20,7 @@ mod rectangle;
 mod shape;
 mod sphere;
 mod tetrahedron;
+mod torus;
 mod triangle;
 
 pub use cuboid::Cuboid;
@@ -32,4 +33,5 @@ pub use rectangle::Rectangle;
 pub use shape::{Shape, ShapeError, BLOCK};
 pub use sphere::Sphere;
 pub use tetrahedron::Tetrahedron;
+pub use torus::Torus;
 pub use triangle::Triangle;

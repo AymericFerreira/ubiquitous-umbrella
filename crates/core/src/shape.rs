@@ -81,6 +81,8 @@ pub enum ShapeError {
     InvalidRadius,
     /// A radius is zero, negative, infinite or not a number.
     InvalidRadii,
+    /// The minor radius of a torus is larger than its major radius.
+    MinorRadiusTooLarge,
     /// The height is zero, negative, infinite or not a number.
     InvalidHeight,
     /// A size is zero, negative, infinite or not a number.
@@ -107,6 +109,9 @@ impl fmt::Display for ShapeError {
         f.write_str(match self {
             Self::InvalidRadius => "radius must be a finite number greater than 0",
             Self::InvalidRadii => "radii must contain only finite numbers greater than 0",
+            Self::MinorRadiusTooLarge => {
+                "the minor radius of a torus must not be larger than its major radius"
+            }
             Self::InvalidHeight => "height must be a finite number greater than 0",
             Self::InvalidSize => "size must contain only finite numbers greater than 0",
             Self::InvalidCenter => "center must contain only finite numbers",

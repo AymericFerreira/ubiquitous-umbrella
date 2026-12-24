@@ -14,6 +14,7 @@ from ubiquitous_umbrella import (
     Rectangle,
     Sphere,
     Tetrahedron,
+    Torus,
     Triangle,
 )
 
@@ -32,6 +33,7 @@ SHAPES = [
     ),
     (Polygon([(3, -7), (8, -6.5), (6, -5.5), (7.5, -2), (5, -4), (2, -3)]), (2, -7), (8, -2)),
     (Ellipsoid((2.5, 0.4, 1), center=(3, -7, 11)), (0.5, -7.4, 10), (5.5, -6.6, 12)),
+    (Torus(2, 0.5, center=(3, -7, 11)), (0.5, -9.5, 10.5), (5.5, -4.5, 11.5)),
 ]
 all_shapes = pytest.mark.parametrize(
     "shape, low, high", SHAPES, ids=lambda v: type(v).__name__ if hasattr(v, "sample_surface") else ""
@@ -96,6 +98,9 @@ def test_bad_number_of_points(shape, low, high):
         (lambda: Ellipsoid(radii=(1, 0, 1)), "radii"),
         (lambda: Ellipsoid(radii=(1, 1)), "length"),
         (lambda: Ellipsoid(center=(0, 0, float("inf"))), "center"),
+        (lambda: Torus(major_radius=0), "radius"),
+        (lambda: Torus(minor_radius=float("nan")), "radius"),
+        (lambda: Torus(1, 2), "minor radius"),
     ],
 )
 def test_bad_shapes(create, message):

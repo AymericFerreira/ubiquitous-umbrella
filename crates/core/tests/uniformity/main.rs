@@ -12,4 +12,5 @@ mod polygon;
 mod rectangle;
 mod sphere;
 mod tetrahedron;
+mod torus;
 mod triangle;
