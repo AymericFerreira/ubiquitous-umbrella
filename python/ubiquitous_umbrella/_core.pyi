@@ -41,3 +41,8 @@ class Tetrahedron(_Shape):
 
 class Polygon(_Shape):
     def __init__(self, vertices: ArrayLike) -> None: ...
+
+class Ellipsoid(_Shape):
+    def __init__(
+        self, radii: Sequence[float] = (1.0, 1.0, 1.0), center: Sequence[float] = (0.0, 0.0, 0.0)
+    ) -> None: ...

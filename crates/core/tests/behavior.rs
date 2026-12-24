@@ -1,5 +1,6 @@
 use ubiquitous_umbrella::{
-    Cuboid, Cylinder, Disk, Polygon, Rectangle, Shape, ShapeError, Sphere, Tetrahedron, Triangle,
+    Cuboid, Cylinder, Disk, Ellipsoid, Polygon, Rectangle, Shape, ShapeError, Sphere, Tetrahedron,
+    Triangle,
 };
 
 fn sphere() -> Sphere {
@@ -220,5 +221,36 @@ fn polygons_can_have_vertices_on_straight_sides() {
         assert_in_box(&Polygon::new(&square).unwrap(), [0.0; 2], [1.0; 2]);
         square.reverse();
         assert_in_box(&Polygon::new(&square).unwrap(), [0.0; 2], [1.0; 2]);
+    }
+}
+
+#[test]
+fn bad_ellipsoids_are_refused() {
+    for radius in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        for axis in 0..3 {
+            let mut radii = [1.0; 3];
+            radii[axis] = radius;
+            assert_eq!(
+                Ellipsoid::new(radii, [0.0; 3]),
+                Err(ShapeError::InvalidRadii)
+            );
+        }
+    }
+    assert_eq!(
+        Ellipsoid::new([1.0; 3], [0.0, f64::NAN, 0.0]),
+        Err(ShapeError::InvalidCenter)
+    );
+}
+
+#[test]
+fn ellipsoids_can_be_huge_tiny_or_thin() {
+    for radii in [
+        [1.7e308; 3],
+        [1e-300; 3],
+        [1e300, 1e-300, 1.0],
+        [1e-300, 1e-300, 1e300],
+    ] {
+        let ellipsoid = Ellipsoid::new(radii, [0.0; 3]).unwrap();
+        assert_in_box(&ellipsoid, radii.map(|r| -r), radii);
     }
 }

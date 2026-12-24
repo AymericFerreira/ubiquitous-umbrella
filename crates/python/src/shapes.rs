@@ -190,3 +190,15 @@ shape_class! {
         }
     }
 }
+
+shape_class! {
+    /// An ellipsoid in 3D, with its axes along x, y and z. Its interior is
+    /// the full volume.
+    Ellipsoid {
+        #[new]
+        #[pyo3(signature = (radii=[1.0, 1.0, 1.0], center=[0.0, 0.0, 0.0]))]
+        fn new(radii: [f64; 3], center: [f64; 3]) -> PyResult<Self> {
+            core::Ellipsoid::new(radii, center).map(Self).map_err(value_error)
+        }
+    }
+}

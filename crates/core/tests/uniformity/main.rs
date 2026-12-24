@@ -7,6 +7,7 @@ mod checks;
 mod cuboid;
 mod cylinder;
 mod disk;
+mod ellipsoid;
 mod polygon;
 mod rectangle;
 mod sphere;

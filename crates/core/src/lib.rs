@@ -12,6 +12,7 @@
 mod cuboid;
 mod cylinder;
 mod disk;
+mod ellipsoid;
 mod flat;
 mod polygon;
 mod random;
@@ -24,6 +25,7 @@ mod triangle;
 pub use cuboid::Cuboid;
 pub use cylinder::Cylinder;
 pub use disk::Disk;
+pub use ellipsoid::Ellipsoid;
 pub use polygon::Polygon;
 pub use random::Uniform;
 pub use rectangle::Rectangle;

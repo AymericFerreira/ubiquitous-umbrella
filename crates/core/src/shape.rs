@@ -79,6 +79,8 @@ fn fill<const D: usize>(
 pub enum ShapeError {
     /// The radius is zero, negative, infinite or not a number.
     InvalidRadius,
+    /// A radius is zero, negative, infinite or not a number.
+    InvalidRadii,
     /// The height is zero, negative, infinite or not a number.
     InvalidHeight,
     /// A size is zero, negative, infinite or not a number.
@@ -104,6 +106,7 @@ impl fmt::Display for ShapeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::InvalidRadius => "radius must be a finite number greater than 0",
+            Self::InvalidRadii => "radii must contain only finite numbers greater than 0",
             Self::InvalidHeight => "height must be a finite number greater than 0",
             Self::InvalidSize => "size must contain only finite numbers greater than 0",
             Self::InvalidCenter => "center must contain only finite numbers",
@@ -140,6 +143,14 @@ pub(crate) fn check_radius(radius: f64) -> Result<(), ShapeError> {
         Ok(())
     } else {
         Err(ShapeError::InvalidRadius)
+    }
+}
+
+pub(crate) fn check_radii(radii: &[f64]) -> Result<(), ShapeError> {
+    if radii.iter().all(|r| is_length(*r)) {
+        Ok(())
+    } else {
+        Err(ShapeError::InvalidRadii)
     }
 }
 
