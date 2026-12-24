@@ -134,8 +134,8 @@ fn compare<const D: usize>(
             }
         }
         // Between two requests, a GPU lowers its clocks to save power, and it
-        // needs about a second of work to raise them again. So also measure a
-        // GPU that has no breaks.
+        // needs some work to raise them again. So also measure a GPU that has
+        // no breaks.
         let mut busy = Vec::new();
         let start = Instant::now();
         while start.elapsed().as_secs() < 2 {
