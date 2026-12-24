@@ -172,5 +172,7 @@ It sends half of the points to the top and half to the bottom.
 
 - [Disk](Disk.md): where the square root comes from.
 - [Sphere](Sphere.md): why the ball needs a cube root.
+- [Cone](Cone.md): a cylinder with a tip.
+- [Capsule](Capsule.md): a cylinder with round ends.
 - [Uniformity](Uniformity.md): how to check that points are uniform.
 - [All lessons](../README.md#shapes-and-lessons)

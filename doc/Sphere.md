@@ -252,6 +252,8 @@ A random point is almost never exactly on the sphere.
 
 ## Next
 
+- [Ellipsoid](Ellipsoid.md): what happens when you stretch a sphere.
+- [Capsule](Capsule.md): a ball cut in two, with a cylinder between the halves.
 - [Cylinder](Cylinder.md): a disk with a height.
 - [Uniformity](Uniformity.md): how to check that points are uniform.
 - [All lessons](../README.md#shapes-and-lessons)

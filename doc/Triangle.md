@@ -186,7 +186,82 @@ y = np.interp(place, corner_places, corners[:, 1])
 points = np.column_stack([x, y])
 ```
 
+## A triangle in 3D, and meshes
+
+A triangle can also be in 3D space.
+Its corners then have 3 coordinates, but it is still flat.
+The package calls it `Triangle3D`:
+
+```python
+from ubiquitous_umbrella import Triangle3D
+
+triangle = Triangle3D((0, 0, 0), (4, 0, 1), (1, 3, 2))
+inside = triangle.sample_interior(1000, seed=42)
+outline = triangle.sample_surface(1000, seed=42)
+print(inside.shape, outline.shape)  # (1000, 3) (1000, 3)
+```
+
+The interior is the flat area of the triangle.
+The surface is its outline, as in 2D.
+
+The folding trick needs no change.
+The formula $P = A + s (B - A) + t (C - A)$ works with any number of coordinates.
+
+This is useful for **meshes**.
+A mesh is a surface made of many triangles.
+Most 3D models in games, films and 3D printing are meshes.
+A mesh has two tables: the corners, and the 3 corner numbers of each triangle.
+
+It looks natural to give the same chance to each triangle of the mesh.
+This is wrong, because meshes often have small triangles in some places and large ones in others:
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(42)
+n = 1000
+# A pyramid with a square base.
+corners = np.array(
+    [[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 2.0, 0.0], [0.0, 2.0, 0.0], [1.0, 1.0, 3.0]]
+)
+triangles = np.array([[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4], [0, 1, 2], [0, 2, 3]])
+
+pick = rng.integers(len(triangles), size=n)  # wrong: same chance for each triangle
+a, b, c = corners[triangles[pick]].transpose(1, 0, 2)
+s, t = rng.random((2, n, 1))
+outside = s + t > 1
+s, t = np.where(outside, 1 - s, s), np.where(outside, 1 - t, t)
+points = a + s * (b - a) + t * (c - a)
+```
+
+The right method picks each triangle by its area, then a point in this triangle.
+In 3D, the area is half the length of the cross product of two edges.
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(42)
+n = 1000
+# A pyramid with a square base.
+corners = np.array(
+    [[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 2.0, 0.0], [0.0, 2.0, 0.0], [1.0, 1.0, 3.0]]
+)
+triangles = np.array([[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4], [0, 1, 2], [0, 2, 3]])
+
+a, b, c = corners[triangles].transpose(1, 0, 2)
+areas = np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2
+pick = rng.choice(len(triangles), size=n, p=areas / areas.sum())
+a, b, c = a[pick], b[pick], c[pick]
+s, t = rng.random((2, n, 1))
+outside = s + t > 1
+s, t = np.where(outside, 1 - s, s), np.where(outside, 1 - t, t)
+points = a + s * (b - a) + t * (c - a)
+```
+
 ## Next
+
+- [Polygon](Polygon.md): many triangles in 2D.
+- [Tetrahedron](Tetrahedron.md): the same idea in 3D, with 4 corners.
 
 - [Disk](Disk.md): where the square root comes from.
 - [Uniformity](Uniformity.md): how to check that points are uniform.

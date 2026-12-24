@@ -107,7 +107,19 @@ print(stats.kstest((x**2 + y**2) / 2.5**2, "uniform").pvalue > 0.001)  # True
 | [Sphere](Sphere.md), surface | the height, as a part of the full height; the angle, as a part of a full turn |
 | [Sphere](Sphere.md), interior | $r^3 / R^3$, and the two numbers of the surface |
 | [Cylinder](Cylinder.md), interior | $r^2 / R^2$, the angle and the height |
-| Outline of a [rectangle](Rectangle.md) or [triangle](Triangle.md) | the distance along the outline, divided by its full length |
+| [Cone](Cone.md), interior | $t^3$, where $t$ is the distance from the tip as a share of the height; $r^2 / (t R)^2$; the angle |
+| [Capsule](Capsule.md), surface | the height, as a part of the total length; the angle |
+| [Capsule](Capsule.md), interior | the part of the volume below the point; the part of the area of its slice that is closer to the axis; the angle |
+| [Ellipsoid](Ellipsoid.md), interior | divide x, y and z by their radii, then use the numbers of the sphere |
+| [Ellipsoid](Ellipsoid.md), surface | the part of the area above the point, and the part of its strip before the point. There is no simple formula: add the areas of many small triangles. |
+| [Torus](Torus.md), surface | $(\theta + \frac{r}{R} \sin\theta) / 2\pi$, where $\theta$ is the angle around the tube; the angle around the ring |
+| [Triangle](Triangle.md), interior | with $P = A + s (B - A) + t (C - A)$: $(s + t)^2$ and $t / (s + t)$ |
+| [Tetrahedron](Tetrahedron.md), interior | $k^3$, where $k$ is the distance from A as a share of the way to the face BCD; the two numbers of the triangle for the slice at $k$ |
+| [Polygon](Polygon.md), interior | the part of the area on the left of the point; the position in the vertical line through the point |
+| Outline of a [rectangle](Rectangle.md), [triangle](Triangle.md) or [polygon](Polygon.md) | the distance along the outline, divided by its full length |
+
+When you can, build these numbers in another way than the method that you test.
+If both use the same wrong formula, the test can accept a wrong method.
 
 ## Three rules for a good test
 

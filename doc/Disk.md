@@ -172,5 +172,6 @@ points = center + radius * np.column_stack([np.cos(angle), np.sin(angle)])
 ## Next
 
 - [Sphere](Sphere.md): the same idea in 3D, with a cube root.
+- [Torus](Torus.md): a disk that turns around an axis.
 - [Uniformity](Uniformity.md): how to check that points are uniform.
 - [All lessons](../README.md#shapes-and-lessons)

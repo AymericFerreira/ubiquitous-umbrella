@@ -148,6 +148,6 @@ The points have the same distribution.
 ## Next
 
 - [Cuboid](Cuboid.md): the same idea in 3D.
-- [Triangle](Triangle.md): the string works there too.
+- [Triangle](Triangle.md) and [polygon](Polygon.md): the string works there too.
 - [Uniformity](Uniformity.md): how to check that points are uniform.
 - [All lessons](../README.md#shapes-and-lessons)
