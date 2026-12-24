@@ -9,4 +9,5 @@ mod cylinder;
 mod disk;
 mod rectangle;
 mod sphere;
+mod tetrahedron;
 mod triangle;

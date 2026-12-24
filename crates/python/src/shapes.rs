@@ -139,3 +139,14 @@ shape_class! {
         }
     }
 }
+
+shape_class! {
+    /// A tetrahedron in 3D, given by its 4 vertices. Its surface is its 4
+    /// faces.
+    Tetrahedron {
+        #[new]
+        fn new(a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]) -> PyResult<Self> {
+            core::Tetrahedron::new([a, b, c, d]).map(Self).map_err(value_error)
+        }
+    }
+}

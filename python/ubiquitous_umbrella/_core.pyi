@@ -33,3 +33,8 @@ class Cylinder(_Shape):
         height: float = 1.0,
         center: Sequence[float] = (0.0, 0.0, 0.0),
     ) -> None: ...
+
+class Tetrahedron(_Shape):
+    def __init__(
+        self, a: Sequence[float], b: Sequence[float], c: Sequence[float], d: Sequence[float]
+    ) -> None: ...

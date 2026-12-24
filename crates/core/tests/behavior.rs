@@ -1,4 +1,6 @@
-use ubiquitous_umbrella::{Cuboid, Cylinder, Disk, Rectangle, Shape, ShapeError, Sphere, Triangle};
+use ubiquitous_umbrella::{
+    Cuboid, Cylinder, Disk, Rectangle, Shape, ShapeError, Sphere, Tetrahedron, Triangle,
+};
 
 fn sphere() -> Sphere {
     Sphere::new(2.0, [1.0, 2.0, 3.0]).unwrap()
@@ -90,5 +92,64 @@ fn bad_values_are_refused() {
     assert_eq!(
         Cylinder::new(1.0, 0.0, [0.0; 3]),
         Err(ShapeError::InvalidHeight)
+    );
+}
+
+/// Checks that all the points are finite and between two corners.
+fn assert_in_box<const D: usize>(shape: &impl Shape<D>, low: [f64; D], high: [f64; D]) {
+    for points in [
+        shape.sample_interior(1000, 7),
+        shape.sample_surface(1000, 7),
+    ] {
+        for p in points {
+            assert!(
+                (0..D).all(|i| low[i] <= p[i] && p[i] <= high[i]),
+                "{p:?} is outside"
+            );
+        }
+    }
+}
+
+#[test]
+fn flat_tetrahedrons_are_refused() {
+    for flat in [
+        [[1.0; 3]; 4],
+        [[0.1; 3], [0.2; 3], [0.7; 3], [0.9; 3]],
+        [
+            [0.0, 0.0, 0.3],
+            [1.0, 0.0, 0.3],
+            [0.0, 1.0, 0.3],
+            [1.0, 1.0, 0.3],
+        ],
+    ] {
+        assert_eq!(Tetrahedron::new(flat), Err(ShapeError::FlatTetrahedron));
+    }
+    let mut vertices = [[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    vertices[2][1] = f64::INFINITY;
+    assert_eq!(Tetrahedron::new(vertices), Err(ShapeError::InvalidVertex));
+}
+
+#[test]
+fn tetrahedrons_can_be_huge_tiny_or_thin() {
+    for size in [1.7e308, 1e-300] {
+        let vertices = [
+            [-size, -size, -size],
+            [size, size, -size],
+            [size, -size, size],
+            [-size, size, size],
+        ];
+        let tetrahedron = Tetrahedron::new(vertices).unwrap();
+        assert_in_box(&tetrahedron, [-size; 3], [size; 3]);
+    }
+    let needle = [
+        [0.0; 3],
+        [1.0, 0.0, 0.0],
+        [0.0, 1e-9, 0.0],
+        [0.0, 0.0, 1e-9],
+    ];
+    assert_in_box(
+        &Tetrahedron::new(needle).unwrap(),
+        [0.0; 3],
+        [1.0, 1e-9, 1e-9],
     );
 }

@@ -12,10 +12,12 @@
 mod cuboid;
 mod cylinder;
 mod disk;
+mod flat;
 mod random;
 mod rectangle;
 mod shape;
 mod sphere;
+mod tetrahedron;
 mod triangle;
 
 pub use cuboid::Cuboid;
@@ -25,4 +27,5 @@ pub use random::Uniform;
 pub use rectangle::Rectangle;
 pub use shape::{Shape, ShapeError, BLOCK};
 pub use sphere::Sphere;
+pub use tetrahedron::Tetrahedron;
 pub use triangle::Triangle;

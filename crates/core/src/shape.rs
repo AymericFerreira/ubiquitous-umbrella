@@ -89,6 +89,8 @@ pub enum ShapeError {
     InvalidVertex,
     /// The 3 vertices of a triangle are on one line.
     FlatTriangle,
+    /// The 4 vertices of a tetrahedron are in one plane.
+    FlatTetrahedron,
 }
 
 impl fmt::Display for ShapeError {
@@ -100,6 +102,7 @@ impl fmt::Display for ShapeError {
             Self::InvalidCenter => "center must contain only finite numbers",
             Self::InvalidVertex => "vertices must contain only finite numbers",
             Self::FlatTriangle => "the 3 vertices of a triangle must not be on one line",
+            Self::FlatTetrahedron => "the 4 vertices of a tetrahedron must not be in one plane",
         })
     }
 }
