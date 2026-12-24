@@ -33,14 +33,17 @@ impl Cylinder {
         })
     }
 
+    /// The radius.
     pub fn radius(&self) -> f64 {
         self.radius
     }
 
+    /// The height.
     pub fn height(&self) -> f64 {
         self.height
     }
 
+    /// The center.
     pub fn center(&self) -> [f64; 3] {
         self.center
     }

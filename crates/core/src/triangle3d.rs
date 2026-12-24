@@ -36,6 +36,17 @@ impl Triangle3D {
             edge_limits,
         })
     }
+
+    /// The vertices, in the order that was given.
+    pub fn vertices(&self) -> [[f64; 3]; 3] {
+        self.vertices
+    }
+
+    /// For the GPU crate, which must pick the same edge as this crate.
+    #[doc(hidden)]
+    pub fn edge_limits(&self) -> [f64; 3] {
+        self.edge_limits
+    }
 }
 
 impl Shape<3> for Triangle3D {

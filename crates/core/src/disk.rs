@@ -20,10 +20,12 @@ impl Disk {
         Ok(Self { radius, center })
     }
 
+    /// The radius.
     pub fn radius(&self) -> f64 {
         self.radius
     }
 
+    /// The center.
     pub fn center(&self) -> [f64; 2] {
         self.center
     }

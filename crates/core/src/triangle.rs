@@ -34,6 +34,7 @@ impl Triangle {
         })
     }
 
+    /// The vertices, in the order that was given.
     pub fn vertices(&self) -> [[f64; 2]; 3] {
         self.vertices
     }

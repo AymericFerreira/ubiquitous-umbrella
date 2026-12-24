@@ -42,6 +42,17 @@ impl Tetrahedron {
             face_limits,
         })
     }
+
+    /// The vertices, in the order that was given.
+    pub fn vertices(&self) -> [[f64; 3]; 4] {
+        self.vertices
+    }
+
+    /// For the GPU crate, which must pick the same face as this crate.
+    #[doc(hidden)]
+    pub fn face_limits(&self) -> [f64; 4] {
+        self.face_limits
+    }
 }
 
 impl Shape<3> for Tetrahedron {

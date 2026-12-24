@@ -41,6 +41,33 @@ impl Capsule {
         })
     }
 
+    /// The radius.
+    pub fn radius(&self) -> f64 {
+        self.radius
+    }
+
+    /// The height of the cylinder part, without the half balls.
+    pub fn height(&self) -> f64 {
+        self.height
+    }
+
+    /// The center.
+    pub fn center(&self) -> [f64; 3] {
+        self.center
+    }
+
+    /// For the GPU crate, which must pick the same part as this crate.
+    #[doc(hidden)]
+    pub fn cylinder_volume(&self) -> f64 {
+        self.cylinder_volume
+    }
+
+    /// For the GPU crate, which must pick the same part as this crate.
+    #[doc(hidden)]
+    pub fn cylinder_surface(&self) -> f64 {
+        self.cylinder_surface
+    }
+
     /// Returns a point of the cylinder part, at distance `r` from the axis.
     #[inline]
     fn on_cylinder(&self, r: f64, angle: f64, level: f64) -> [f64; 3] {

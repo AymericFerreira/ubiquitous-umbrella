@@ -25,10 +25,12 @@ impl Rectangle {
         })
     }
 
+    /// The length of each side.
     pub fn size(&self) -> [f64; 2] {
         self.size
     }
 
+    /// The center.
     pub fn center(&self) -> [f64; 2] {
         self.center
     }

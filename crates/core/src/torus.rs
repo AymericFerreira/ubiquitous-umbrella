@@ -35,6 +35,21 @@ impl Torus {
         })
     }
 
+    /// The distance from the center to the middle of the tube.
+    pub fn major_radius(&self) -> f64 {
+        self.major_radius
+    }
+
+    /// The radius of the tube.
+    pub fn minor_radius(&self) -> f64 {
+        self.minor_radius
+    }
+
+    /// The center.
+    pub fn center(&self) -> [f64; 3] {
+        self.center
+    }
+
     /// Places a point of the tube. `r` is its distance to the middle of the
     /// tube.
     ///

@@ -37,6 +37,27 @@ impl Cone {
         })
     }
 
+    /// The radius of the base.
+    pub fn radius(&self) -> f64 {
+        self.radius
+    }
+
+    /// The height.
+    pub fn height(&self) -> f64 {
+        self.height
+    }
+
+    /// The middle between the base and the tip.
+    pub fn center(&self) -> [f64; 3] {
+        self.center
+    }
+
+    /// For the GPU crate, which must pick the same part as this crate.
+    #[doc(hidden)]
+    pub fn side(&self) -> f64 {
+        self.side
+    }
+
     /// `level` goes from -0.5 at the base to 0.5 at the tip.
     #[inline]
     fn at(&self, r: f64, angle: f64, level: f64) -> [f64; 3] {
