@@ -1,2 +1,3 @@
 # Built from web/, see web/README.md. Every system must get the same bytes.
 python/ubiquitous_umbrella/_plot.html text eol=lf linguist-generated -diff
+python/THIRD-PARTY-LICENSES.txt text eol=lf linguist-generated -diff

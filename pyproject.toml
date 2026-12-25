@@ -5,12 +5,30 @@ build-backend = "maturin"
 [project]
 name = "ubiquitous-umbrella"
 description = "Uniform random points in and on geometric shapes"
-readme = "README.md"
+readme = "python/README.md"
 requires-python = ">=3.10"
 license = "MIT OR Apache-2.0"
-license-files = ["LICENSE-MIT", "LICENSE-APACHE"]
+license-files = ["LICENSE-MIT", "LICENSE-APACHE", "python/THIRD-PARTY-LICENSES.txt"]
 dependencies = ["numpy>=1.23"]
 dynamic = ["version"]
+keywords = ["random", "points", "sampling", "uniform", "geometry", "sphere", "point cloud", "monte carlo"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Education",
+    "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Rust",
+    "Topic :: Scientific/Engineering :: Mathematics",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/AymericFerreira/ubiquitous-umbrella"
+Lessons = "https://github.com/AymericFerreira/ubiquitous-umbrella#shapes-and-lessons"
+Issues = "https://github.com/AymericFerreira/ubiquitous-umbrella/issues"
 
 [dependency-groups]
 dev = ["pytest"]
