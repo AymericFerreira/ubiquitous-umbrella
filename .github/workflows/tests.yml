@@ -2,7 +2,7 @@ name: Tests
 
 on:
   push:
-    branches: [master, rust-core]
+    branches: [master, "rust-core*"]
   pull_request:
 
 permissions:
@@ -96,7 +96,6 @@ jobs:
           R CMD build "$package"
           R CMD check --no-manual ubiquitousumbrella_*.tar.gz
 
-  # MATLAB is not tested here.
   octave:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -107,6 +106,23 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends octave octave-dev
       - run: octave-cli --eval "build; test_umbrella"
         working-directory: bindings/matlab
+
+  # The MATLAB actions need no license in a public project.
+  matlab:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2.9.3
+      - uses: matlab-actions/setup-matlab@v3.2.1
+      - uses: matlab-actions/run-command@v3.4.1
+        with:
+          command: cd bindings/matlab, build, test_umbrella
 
   web:
     runs-on: ubuntu-latest
