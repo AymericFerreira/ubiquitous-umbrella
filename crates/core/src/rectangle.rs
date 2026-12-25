@@ -1,4 +1,5 @@
 use crate::{
+    batch,
     shape::{check_center, check_size},
     Shape, ShapeError, Uniform,
 };
@@ -42,24 +43,44 @@ impl Rectangle {
     }
 
     /// Places a point from the unit square, centered on 0, in the rectangle.
-    #[inline]
+    #[inline(always)]
     fn at(&self, unit: [f64; 2]) -> [f64; 2] {
         [0, 1].map(|i| self.center[i] + self.size[i] * unit[i])
+    }
+
+    #[inline(always)]
+    fn inside(&self, numbers: [f64; 2]) -> [f64; 2] {
+        self.at(numbers.map(|v| v - 0.5))
+    }
+
+    /// Long sides must get more points than short sides.
+    #[inline(always)]
+    fn on_surface(&self, [pick, x, y]: [f64; 3]) -> [f64; 2] {
+        let [x, y] = [x - 0.5, y - 0.5];
+        self.at(if pick < self.along_x {
+            [x, 0.5f64.copysign(y)]
+        } else {
+            [0.5f64.copysign(x), y]
+        })
     }
 }
 
 impl Shape<2> for Rectangle {
     #[inline]
     fn interior_point(&self, random: &mut Uniform) -> [f64; 2] {
-        self.at([random.range(-0.5, 0.5), random.range(-0.5, 0.5)])
+        self.inside(random.units())
     }
 
-    /// Long sides must get more points than short sides.
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 2] {
-        let fixed_axis = if random.unit() < self.along_x { 1 } else { 0 };
-        let mut unit = [random.range(-0.5, 0.5), random.range(-0.5, 0.5)];
-        unit[fixed_axis] = 0.5f64.copysign(unit[fixed_axis]);
-        self.at(unit)
+        self.on_surface(random.units())
+    }
+
+    fn interior_points(&self, random: &mut Uniform, out: &mut [[f64; 2]]) {
+        batch::fill(random, out, |numbers| self.inside(numbers));
+    }
+
+    fn surface_points(&self, random: &mut Uniform, out: &mut [[f64; 2]]) {
+        batch::fill(random, out, |numbers| self.on_surface(numbers));
     }
 }

@@ -1,4 +1,5 @@
 use crate::{
+    batch,
     math::{cube_root, length, sin_cos_turn},
     shape::{check_center, check_height, check_radius},
     Shape, ShapeError, Uniform,
@@ -58,7 +59,7 @@ impl Cone {
     }
 
     /// `level` goes from -0.5 at the base to 0.5 at the tip.
-    #[inline]
+    #[inline(always)]
     fn at(&self, r: f64, turn: f64, level: f64) -> [f64; 3] {
         let (sin, cos) = sin_cos_turn(turn);
         [
@@ -67,26 +68,43 @@ impl Cone {
             self.center[2] + self.height * level,
         ]
     }
-}
 
-impl Shape<3> for Cone {
     /// The part of the cone above a level is a small cone. Its volume grows
     /// like the cube of its height, so the distance to the tip needs a cube
     /// root. Then each slice is a disk, so r needs a square root.
-    #[inline]
-    fn interior_point(&self, random: &mut Uniform) -> [f64; 3] {
-        let from_tip = cube_root(random.unit());
-        let r = self.radius * from_tip * random.unit().sqrt();
-        self.at(r, random.unit(), 0.5 - from_tip)
+    #[inline(always)]
+    fn inside(&self, [above, share, turn]: [f64; 3]) -> [f64; 3] {
+        let from_tip = cube_root(above);
+        let r = self.radius * from_tip * share.sqrt();
+        self.at(r, turn, 0.5 - from_tip)
     }
 
     /// The area of the side grows like the square of the distance to the tip.
     /// The area of the base grows like r². So both need the same square root.
+    #[inline(always)]
+    fn on_surface(&self, [pick, share, turn]: [f64; 3]) -> [f64; 3] {
+        let share = share.sqrt();
+        let level = if pick < self.side { 0.5 - share } else { -0.5 };
+        self.at(self.radius * share, turn, level)
+    }
+}
+
+impl Shape<3> for Cone {
+    #[inline]
+    fn interior_point(&self, random: &mut Uniform) -> [f64; 3] {
+        self.inside(random.units())
+    }
+
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 3] {
-        let on_side = random.unit() < self.side;
-        let share = random.unit().sqrt();
-        let level = if on_side { 0.5 - share } else { -0.5 };
-        self.at(self.radius * share, random.unit(), level)
+        self.on_surface(random.units())
+    }
+
+    fn interior_points(&self, random: &mut Uniform, out: &mut [[f64; 3]]) {
+        batch::fill(random, out, |numbers| self.inside(numbers));
+    }
+
+    fn surface_points(&self, random: &mut Uniform, out: &mut [[f64; 3]]) {
+        batch::fill(random, out, |numbers| self.on_surface(numbers));
     }
 }

@@ -10,7 +10,7 @@ use std::f64::consts::TAU;
 ///
 /// `part` goes from 0 to 1. For example, 0.25 is a quarter of a turn. The
 /// error is below 1e-15.
-#[inline]
+#[inline(always)]
 pub(crate) fn sin_cos_turn(part: f64) -> (f64, f64) {
     // Adding this number rounds to a whole number, and leaves it in the
     // lowest bits.
@@ -52,7 +52,7 @@ pub(crate) fn sin_cos_turn(part: f64) -> (f64, f64) {
 /// Returns the cube root of a number from -1 to 1.
 ///
 /// The result is never outside -1 to 1. The relative error is below 1e-15.
-#[inline]
+#[inline(always)]
 pub(crate) fn cube_root(x: f64) -> f64 {
     let size = x.abs();
     // This looks for y = 1 / ∛size, because it needs no slow division.

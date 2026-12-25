@@ -9,6 +9,7 @@
 //! # Ok::<(), ubiquitous_umbrella::ShapeError>(())
 //! ```
 
+mod batch;
 mod capsule;
 mod cone;
 mod cuboid;

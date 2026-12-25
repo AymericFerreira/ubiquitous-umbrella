@@ -1,4 +1,4 @@
-use crate::{math::length, shape::check_vertices, Shape, ShapeError, Uniform};
+use crate::{batch, math::length, shape::check_vertices, Shape, ShapeError, Uniform};
 
 /// A triangle in 2D, given by its 3 vertices. Its boundary is the outline.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -44,28 +44,45 @@ impl Triangle {
     pub fn edge_limits(&self) -> [f64; 2] {
         self.edge_limits
     }
-}
 
-impl Shape<2> for Triangle {
     /// Two sides of the triangle make a parallelogram. A point in its wrong
     /// half is turned around the middle, so it lands in the triangle.
-    #[inline]
-    fn interior_point(&self, random: &mut Uniform) -> [f64; 2] {
-        let (mut s, mut t) = (random.unit(), random.unit());
-        if s + t > 1.0 {
-            (s, t) = (1.0 - s, 1.0 - t);
-        }
+    #[inline(always)]
+    fn inside(&self, [s, t]: [f64; 2]) -> [f64; 2] {
+        let (s, t) = if s + t > 1.0 {
+            (1.0 - s, 1.0 - t)
+        } else {
+            (s, t)
+        };
         let [a, b, c] = self.vertices;
         [0, 1].map(|i| a[i] + s * (b[i] - a[i]) + t * (c[i] - a[i]))
     }
 
     /// Long edges must get more points than short edges.
-    #[inline]
-    fn surface_point(&self, random: &mut Uniform) -> [f64; 2] {
-        let pick = random.unit();
+    #[inline(always)]
+    fn on_surface(&self, [pick, t]: [f64; 2]) -> [f64; 2] {
         let edge = self.edge_limits.iter().filter(|l| pick >= **l).count();
         let (from, to) = (self.vertices[edge], self.vertices[(edge + 1) % 3]);
-        let t = random.unit();
         [0, 1].map(|i| from[i] + t * (to[i] - from[i]))
+    }
+}
+
+impl Shape<2> for Triangle {
+    #[inline]
+    fn interior_point(&self, random: &mut Uniform) -> [f64; 2] {
+        self.inside(random.units())
+    }
+
+    #[inline]
+    fn surface_point(&self, random: &mut Uniform) -> [f64; 2] {
+        self.on_surface(random.units())
+    }
+
+    fn interior_points(&self, random: &mut Uniform, out: &mut [[f64; 2]]) {
+        batch::fill(random, out, |numbers| self.inside(numbers));
+    }
+
+    fn surface_points(&self, random: &mut Uniform, out: &mut [[f64; 2]]) {
+        batch::fill(random, out, |numbers| self.on_surface(numbers));
     }
 }

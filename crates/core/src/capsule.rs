@@ -1,4 +1,5 @@
 use crate::{
+    batch,
     math::{cube_root, sin_cos_turn},
     shape::{check_center, check_height, check_radius},
     Shape, ShapeError, Uniform,
@@ -67,24 +68,26 @@ impl Capsule {
         self.cylinder_surface
     }
 
-    /// Returns a point of the cylinder part, at distance `r` from the axis.
-    #[inline]
-    fn on_cylinder(&self, r: f64, turn: f64, level: f64) -> [f64; 3] {
-        self.at(r, turn, self.height / 2.0 * level)
+    /// Returns the distance to the axis and the height of a point of the
+    /// cylinder part, at distance `r` from the axis.
+    #[inline(always)]
+    fn on_cylinder(&self, r: f64, level: f64) -> (f64, f64) {
+        (r, self.height / 2.0 * level)
     }
 
-    /// Returns a point of the half balls, at distance `r` from the middle of
-    /// its ball. The ball is cut in two halves, and each one moves to its end.
+    /// The same for a point of the half balls, at distance `r` from the middle
+    /// of its ball. The ball is cut in two halves, and each one moves to its
+    /// end.
     ///
     /// Like for a sphere, the height in the ball is uniform.
-    #[inline]
-    fn on_balls(&self, r: f64, turn: f64, level: f64) -> [f64; 3] {
+    #[inline(always)]
+    fn on_balls(&self, r: f64, level: f64) -> (f64, f64) {
         let ring = (1.0 - level * level).sqrt();
         let end = (self.height / 2.0).copysign(level);
-        self.at(r * ring, turn, end + r * level)
+        (r * ring, end + r * level)
     }
 
-    #[inline]
+    #[inline(always)]
     fn at(&self, r: f64, turn: f64, z: f64) -> [f64; 3] {
         let (sin, cos) = sin_cos_turn(turn);
         [
@@ -93,33 +96,48 @@ impl Capsule {
             self.center[2] + z,
         ]
     }
+
+    /// Like in a cylinder and in a sphere, r needs a square root in the
+    /// cylinder part and a cube root in the half balls.
+    #[inline(always)]
+    fn inside(&self, [pick, share, turn, level]: [f64; 4]) -> [f64; 3] {
+        let level = 2.0 * level - 1.0;
+        let (r, z) = if pick < self.cylinder_volume {
+            self.on_cylinder(self.radius * share.sqrt(), level)
+        } else {
+            self.on_balls(self.radius * cube_root(share), level)
+        };
+        self.at(r, turn, z)
+    }
+
+    #[inline(always)]
+    fn on_surface(&self, [pick, turn, level]: [f64; 3]) -> [f64; 3] {
+        let level = 2.0 * level - 1.0;
+        let (r, z) = if pick < self.cylinder_surface {
+            self.on_cylinder(self.radius, level)
+        } else {
+            self.on_balls(self.radius, level)
+        };
+        self.at(r, turn, z)
+    }
 }
 
 impl Shape<3> for Capsule {
-    /// Like in a cylinder and in a sphere, r needs a square root in the
-    /// cylinder part and a cube root in the half balls.
     #[inline]
     fn interior_point(&self, random: &mut Uniform) -> [f64; 3] {
-        let in_cylinder = random.unit() < self.cylinder_volume;
-        let share = random.unit();
-        let turn = random.unit();
-        let level = random.range(-1.0, 1.0);
-        if in_cylinder {
-            self.on_cylinder(self.radius * share.sqrt(), turn, level)
-        } else {
-            self.on_balls(self.radius * cube_root(share), turn, level)
-        }
+        self.inside(random.units())
     }
 
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 3] {
-        let on_cylinder = random.unit() < self.cylinder_surface;
-        let turn = random.unit();
-        let level = random.range(-1.0, 1.0);
-        if on_cylinder {
-            self.on_cylinder(self.radius, turn, level)
-        } else {
-            self.on_balls(self.radius, turn, level)
-        }
+        self.on_surface(random.units())
+    }
+
+    fn interior_points(&self, random: &mut Uniform, out: &mut [[f64; 3]]) {
+        batch::fill(random, out, |numbers| self.inside(numbers));
+    }
+
+    fn surface_points(&self, random: &mut Uniform, out: &mut [[f64; 3]]) {
+        batch::fill(random, out, |numbers| self.on_surface(numbers));
     }
 }

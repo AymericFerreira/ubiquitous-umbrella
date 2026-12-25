@@ -22,10 +22,16 @@ impl Uniform {
     /// A point that needs more numbers than usual takes them from here. Then
     /// the next points keep their places.
     pub(crate) fn detour(&self) -> Self {
+        self.detour_before(0)
+    }
+
+    /// Returns the detour of an earlier place: the one before the last `count`
+    /// numbers.
+    pub(crate) fn detour_before(&self, count: usize) -> Self {
         // A stream has 2^64 blocks of 16 words. A block of points uses far
         // fewer than 2^32 of them. So detour n starts at block n * 2^32, and
         // the next detour is too far to be reached.
-        let used = self.0.get_word_pos() / 2;
+        let used = self.0.get_word_pos() / 2 - count as u128;
         let mut rng = self.0.clone();
         rng.set_word_pos(used << 36);
         Self(rng)
@@ -34,9 +40,25 @@ impl Uniform {
     /// Returns a number from 0 (included) to 1 (excluded).
     #[inline]
     pub fn unit(&mut self) -> f64 {
-        // An f64 holds 53 exact bits, so keep the top 53 of the 64.
-        const SCALE: f64 = 1.0 / (1u64 << 53) as f64;
-        (self.0.next_u64() >> 11) as f64 * SCALE
+        to_unit(self.0.next_u64())
+    }
+
+    /// Returns the next `N` numbers.
+    #[inline]
+    pub(crate) fn units<const N: usize>(&mut self) -> [f64; N] {
+        std::array::from_fn(|_| self.unit())
+    }
+
+    /// Fills `out` with the next numbers. This is faster than one by one.
+    pub(crate) fn fill(&mut self, out: &mut [f64]) {
+        let mut bytes = [0; 8 * 64];
+        for out in out.chunks_mut(64) {
+            let bytes = &mut bytes[..8 * out.len()];
+            self.0.fill_bytes(bytes);
+            for (number, bits) in out.iter_mut().zip(bytes.as_chunks().0) {
+                *number = to_unit(u64::from_le_bytes(*bits));
+            }
+        }
     }
 
     /// Returns a number from `low` to `high`.
@@ -44,6 +66,14 @@ impl Uniform {
     pub fn range(&mut self, low: f64, high: f64) -> f64 {
         low + (high - low) * self.unit()
     }
+}
+
+/// Turns 64 random bits into a number from 0 (included) to 1 (excluded).
+#[inline]
+fn to_unit(bits: u64) -> f64 {
+    // An f64 holds 53 exact bits, so keep the top 53 of the 64.
+    const SCALE: f64 = 1.0 / (1u64 << 53) as f64;
+    (bits >> 11) as f64 * SCALE
 }
 
 #[cfg(test)]
