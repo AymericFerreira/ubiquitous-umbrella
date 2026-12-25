@@ -1,5 +1,8 @@
 use crate::{
-    flat::{edge_point, extent, pick, scale, to_limits, triangle_area, triangle_point, THINNEST},
+    flat::{
+        edge_point, extent, minus, pick, scale, to_limits, triangle_area, triangle_point, THINNEST,
+    },
+    math::length,
     shape::check_vertices,
     Shape, ShapeError, Uniform,
 };
@@ -27,8 +30,7 @@ impl Triangle3D {
         }
         let mut edge_limits = [0, 1, 2].map(|i| {
             let (from, to) = (scaled[i], scaled[(i + 1) % 3]);
-            let [x, y, z] = [0, 1, 2].map(|axis| to[axis] - from[axis]);
-            x.hypot(y).hypot(z)
+            length(minus(to, from))
         });
         to_limits(&mut edge_limits);
         Ok(Self {

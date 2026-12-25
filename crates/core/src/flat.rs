@@ -2,7 +2,10 @@
 
 use robust::{orient2d, Coord};
 
-use crate::Uniform;
+use crate::{
+    math::{length, power_of_two},
+    Uniform,
+};
 
 /// A shape is refused as flat when its thinnest side is smaller than this
 /// share of its size. Rounding can give a tiny thickness to flat shapes.
@@ -14,12 +17,11 @@ pub(crate) const THINNEST: f64 = 1e-14;
 /// Areas and lengths then stay finite for huge vertices. A power of two adds
 /// no rounding error, so points on one line stay on one line.
 pub(crate) fn scale<const D: usize>(vertices: &mut [[f64; D]]) -> f64 {
-    const EXPONENT: u64 = 0x7FF0_0000_0000_0000;
     let largest = vertices
         .iter()
         .flatten()
         .fold(0.0f64, |max, v| max.max(v.abs()));
-    let power = f64::from_bits(largest.to_bits() & EXPONENT).max(f64::MIN_POSITIVE);
+    let power = power_of_two(largest);
     for v in vertices.iter_mut().flatten() {
         *v /= power;
     }
@@ -96,8 +98,7 @@ pub(crate) fn cross(p: [f64; 3], q: [f64; 3]) -> [f64; 3] {
 
 /// Returns the area of a triangle in 3D.
 pub(crate) fn triangle_area([a, b, c]: [[f64; 3]; 3]) -> f64 {
-    let [x, y, z] = cross(minus(b, a), minus(c, a));
-    x.hypot(y).hypot(z) / 2.0
+    length(cross(minus(b, a), minus(c, a))) / 2.0
 }
 
 /// Turns the sizes of the parts of a shape into limits for [`pick`].

@@ -2,6 +2,7 @@ use std::{cmp::Ordering, collections::VecDeque};
 
 use crate::{
     flat::{edge_point, extent, pick, scale, surrounds, to_limits, triangle_point, turn, THINNEST},
+    math::length,
     shape::check_vertices,
     Shape, ShapeError, Uniform,
 };
@@ -73,7 +74,7 @@ impl Polygon {
         let mut edge_limits: Vec<_> = scaled_rings
             .iter()
             .flat_map(|ring| edges(ring))
-            .map(|[from, to]| (to[0] - from[0]).hypot(to[1] - from[1]))
+            .map(|[from, to]| length([to[0] - from[0], to[1] - from[1]]))
             .collect();
         to_limits(&mut edge_limits);
         let mut triangle_limits: Vec<_> = triangles
@@ -167,7 +168,7 @@ fn edges(vertices: &[[f64; 2]]) -> impl Iterator<Item = [[f64; 2]; 2]> + '_ {
 /// Tells if all the vertices are on one line, or too close to it.
 fn is_flat(vertices: &[[f64; 2]]) -> bool {
     let start = vertices[0];
-    let distance = |p: &[f64; 2]| (p[0] - start[0]).hypot(p[1] - start[1]);
+    let distance = |p: &[f64; 2]| length([p[0] - start[0], p[1] - start[1]]);
     let farthest = vertices
         .iter()
         .copied()
@@ -226,7 +227,10 @@ fn find_touch(rings: &[&[[f64; 2]]]) -> Option<[usize; 2]> {
     // Edges sorted from left to right. An edge can only touch the ones that
     // start before its right end. So most pairs are never looked at.
     let mut order: Vec<_> = (0..edges.len()).collect();
-    order.sort_by(|i, j| low(*i, 0).total_cmp(&low(*j, 0)));
+    // `min` gives -0 or 0 for two equal numbers, and systems differ in this. So
+    // -0 and 0 must count as equal here.
+    let compare = |i: usize, j: usize| low(i, 0).partial_cmp(&low(j, 0));
+    order.sort_by(|i, j| compare(*i, *j).unwrap_or(Ordering::Equal));
     let follows = |i: usize, j: usize| j == next[i];
     order.iter().enumerate().find_map(|(place, &i)| {
         order[place + 1..]
@@ -312,7 +316,8 @@ fn find_bridge(from: [f64; 2], ring: &[usize], vertices: &[[f64; 2]]) -> Option<
     let at = |place: usize| vertices[ring[place % n]];
     let distance = |place: usize| {
         let to = at(place);
-        (to[0] - from[0]).powi(2) + (to[1] - from[1]).powi(2)
+        let (x, y) = (to[0] - from[0], to[1] - from[1]);
+        x * x + y * y
     };
     let mut places: Vec<_> = (0..n)
         .filter(|&place| compare(&at(place), &from).is_lt())

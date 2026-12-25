@@ -1,5 +1,5 @@
 use crate::{
-    math::{cube_root, sin_cos_turn},
+    math::{cube_root, length, sin_cos_turn},
     shape::{check_center, check_height, check_radius},
     Shape, ShapeError, Uniform,
 };
@@ -27,7 +27,7 @@ impl Cone {
         check_center(&center)?;
         // The side is πrs, where s is the distance from the rim to the tip.
         // The base is πr². So their ratio is s / r.
-        let slope = 1.0f64.hypot(height / radius);
+        let slope = length([1.0, height / radius]);
         Ok(Self {
             radius,
             height,

@@ -1,4 +1,4 @@
-use crate::{shape::check_vertices, Shape, ShapeError, Uniform};
+use crate::{math::length, shape::check_vertices, Shape, ShapeError, Uniform};
 
 /// A triangle in 2D, given by its 3 vertices. Its boundary is the outline.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -17,7 +17,7 @@ impl Triangle {
             [to[0] - from[0], to[1] - from[1]]
         };
         let edges = [edge(0), edge(1), edge(2)];
-        let lengths = edges.map(|[x, y]| x.hypot(y));
+        let lengths = edges.map(length);
         let longest = lengths[0].max(lengths[1]).max(lengths[2]);
         // Twice the area, for a triangle scaled to have a longest edge of 1.
         let [a, b] = [edges[0], edges[1]].map(|e| e.map(|v| v / longest));
