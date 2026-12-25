@@ -15,6 +15,7 @@ mod polygon;
 mod rectangle;
 mod sphere;
 mod tetrahedron;
+mod thin;
 mod torus;
 mod triangle;
 mod triangle3d;

@@ -6,9 +6,10 @@ use crate::{
         triangle_point, THINNEST,
     },
     hull::{convex_hull, height},
+    pieces::Pieces,
     polygon::{touches_itself, triangulate},
     shape::check_vertices,
-    solid::Solid,
+    solid::{Filled, Rule, Solid},
     Shape, ShapeError, Uniform,
 };
 
@@ -51,6 +52,8 @@ enum Interior {
     Convex([f64; 3], Vec<f64>),
     /// Boxes around any other mesh. They hold points divided by a number.
     Boxes(Solid, f64),
+    /// Exact pieces of a thin mesh. They also hold points divided by a number.
+    Pieces(Pieces, f64),
 }
 
 impl Mesh {
@@ -137,7 +140,10 @@ impl Mesh {
         };
         Self::from_triangles(vertices, &scaled, &triangles, |corners| {
             interior?;
-            Ok(Interior::Boxes(Solid::new(corners)?, power))
+            Ok(match Filled::new(corners, Rule::Odd)? {
+                Filled::Boxes(solid) => Interior::Boxes(solid, power),
+                Filled::Pieces(pieces) => Interior::Pieces(pieces, power),
+            })
         })
     }
 
@@ -231,6 +237,7 @@ impl Shape<3> for Mesh {
                 };
                 point.map(|v| v * power)
             }
+            Ok(Interior::Pieces(pieces, power)) => pieces.point(random).map(|v| v * power),
             Err(error) => panic!("{error}"),
         }
     }

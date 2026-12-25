@@ -7,8 +7,8 @@ use crate::{
     cuboid, tetrahedron,
 };
 
-type Points = Vec<[f64; 3]>;
-type Faces = Vec<Vec<usize>>;
+pub type Points = Vec<[f64; 3]>;
+pub type Faces = Vec<Vec<usize>>;
 
 /// Boxes along the axes that do not overlap: their lowest and highest corners.
 type Boxes = &'static [([f64; 3], [f64; 3])];
@@ -53,12 +53,12 @@ fn corners(low: [f64; 3], high: [f64; 3]) -> Points {
         .collect()
 }
 
-fn cuboid_mesh(low: [f64; 3], high: [f64; 3]) -> (Points, Faces) {
+pub fn cuboid_mesh(low: [f64; 3], high: [f64; 3]) -> (Points, Faces) {
     (corners(low, high), SIDES.map(|s| s.to_vec()).to_vec())
 }
 
 /// Puts two meshes in one.
-fn both((mut points, mut faces): (Points, Faces), other: (Points, Faces)) -> (Points, Faces) {
+pub fn both((mut points, mut faces): (Points, Faces), other: (Points, Faces)) -> (Points, Faces) {
     let shift = |face: &Vec<usize>| face.iter().map(|i| i + points.len()).collect();
     faces.extend(other.1.iter().map(shift).collect::<Vec<_>>());
     points.extend(other.0);
@@ -158,15 +158,15 @@ fn unroll(p: &[f64; 3], rectangles: &[[[f64; 3]; 3]]) -> [f64; 2] {
     [along / before, across]
 }
 
-fn minus(p: [f64; 3], q: [f64; 3]) -> [f64; 3] {
+pub fn minus(p: [f64; 3], q: [f64; 3]) -> [f64; 3] {
     [0, 1, 2].map(|i| p[i] - q[i])
 }
 
-fn dot(p: [f64; 3], q: [f64; 3]) -> f64 {
+pub fn dot(p: [f64; 3], q: [f64; 3]) -> f64 {
     p[0] * q[0] + p[1] * q[1] + p[2] * q[2]
 }
 
-fn cross(p: [f64; 3], q: [f64; 3]) -> [f64; 3] {
+pub fn cross(p: [f64; 3], q: [f64; 3]) -> [f64; 3] {
     [0, 1, 2].map(|i| {
         let (j, k) = ((i + 1) % 3, (i + 2) % 3);
         p[j] * q[k] - p[k] * q[j]
@@ -180,11 +180,11 @@ fn rotation() -> [[f64; 3]; 3] {
     [[c, -s, 0.0], [d * s, d * c, -t], [t * s, t * c, d]]
 }
 
-fn turn(p: [f64; 3]) -> [f64; 3] {
+pub fn turn(p: [f64; 3]) -> [f64; 3] {
     rotation().map(|row| dot(row, p))
 }
 
-fn turn_back(p: [f64; 3]) -> [f64; 3] {
+pub fn turn_back(p: [f64; 3]) -> [f64; 3] {
     let [a, b, c] = rotation();
     [0, 1, 2].map(|i| a[i] * p[0] + b[i] * p[1] + c[i] * p[2])
 }
@@ -336,7 +336,7 @@ fn torus(n: usize, m: usize) -> (Points, Faces) {
 /// The exact volume of a mesh, and the exact means of x, y, z, x², y², z² and
 /// xy in it. It adds tetrahedra from the origin to each triangle. Those
 /// outside cancel out.
-fn moments(triangles: &[[[f64; 3]; 3]]) -> (f64, [f64; 7]) {
+pub fn moments(triangles: &[[[f64; 3]; 3]]) -> (f64, [f64; 7]) {
     let mut volume = 0.0;
     let mut sums = [0.0; 7];
     for [a, b, c] in triangles {

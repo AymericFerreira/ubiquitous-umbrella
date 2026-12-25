@@ -19,6 +19,7 @@ mod flat;
 mod hull;
 mod math;
 mod mesh;
+mod pieces;
 mod polygon;
 mod random;
 mod rectangle;
