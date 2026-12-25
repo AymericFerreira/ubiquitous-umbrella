@@ -7,6 +7,8 @@ Uniform random points inside 13 shapes in 2D and 3D, and on their boundary.
 The package is not on CRAN yet, so you build it from source.
 You need R, a C compiler, and [Rust](https://rustup.rs/) 1.88 or newer.
 On Windows, the C compiler is in [Rtools](https://cran.r-project.org/bin/windows/Rtools/), and Rust also needs `rustup target add x86_64-pc-windows-gnu`.
+Rtools45 does not work with Rust 1.101 or newer, so use Rust 1.100.1 there.
+The installation tells you how.
 
 ```bash
 git clone https://github.com/AymericFerreira/ubiquitous-umbrella
