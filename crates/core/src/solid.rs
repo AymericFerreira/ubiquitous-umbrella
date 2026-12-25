@@ -18,18 +18,20 @@
 //!
 //! Cells are cut in two until few points need a test. Only basic operations
 //! are used here, so every system makes the same boxes.
-
-mod size;
+//!
+//! In a thin wall, most candidates are refused, even with many boxes. Such a
+//! solid is cut into exact pieces: see `pieces.rs`.
 
 use std::{cmp::Ordering, collections::BinaryHeap};
 
 use crate::{
     flat::{cross, dot, minus, pick, snap, surrounds, to_limits, turn},
     hull::height,
+    pieces::Pieces,
     ShapeError, Uniform,
 };
 
-type Triangle = [[f64; 3]; 3];
+pub(crate) type Triangle = [[f64; 3]; 3];
 
 /// Cells used to compare the directions to look from.
 const TRIAL_CELLS: usize = 256;
@@ -45,17 +47,125 @@ const LEAST_WORK: usize = 1_000_000;
 const TRIAL_POINTS: usize = 1 << 20;
 const TRIAL_HITS: usize = 8;
 
+/// A solid is cut into exact pieces when fewer candidates than this are inside.
+const FEWEST_INSIDE: f64 = 0.5;
+/// With this many cells, a first look at the candidates. 12 times more cells
+/// can make the walls of the boxes about 3.5 times thinner. So if fewer than
+/// `HOPELESS` are inside now, `FEWEST_INSIDE` cannot be reached.
+const FIRST_LOOK_CELLS: usize = 4_096;
+const HOPELESS: f64 = 0.1;
+/// Candidates to measure the share that is inside.
+const MEASURE_POINTS: usize = 4_096;
+
 /// A solid thinner than this, for a size of about 1, is only rounding errors.
 const NOISE: f64 = 2e-15;
 /// The error of a height that is computed on the side of a cell.
 const ROUNDING: f64 = 1e-15;
 
+/// Tells which points are inside, from the faces below them.
+///
+/// Each face counts +1 or -1, for the side that it shows to the top. With an
+/// odd rule the sign changes nothing: the count is odd or even in both cases.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Rule {
+    /// Inside when the count is odd.
+    Odd,
+    /// Inside when the count is not 0. The faces of each part must all point
+    /// to the same side of it.
+    NotZero,
+}
+
+impl Rule {
+    #[inline]
+    pub(crate) fn is_inside(self, count: i32) -> bool {
+        match self {
+            Self::Odd => count & 1 != 0,
+            Self::NotZero => count != 0,
+        }
+    }
+}
+
+/// A closed mesh, ready to give points.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Filled {
+    Boxes(Solid),
+    Pieces(Pieces),
+}
+
+impl Filled {
+    /// The triangles must be closed: each edge belongs to an even number of
+    /// them. They must be between -2 and 2, and have an area.
+    pub(crate) fn new(triangles: &[Triangle], rule: Rule) -> Result<Self, ShapeError> {
+        let corners = triangles.as_flattened();
+        let [low, high] = box_around(corners);
+        let center = [0, 1, 2].map(|i| (low[i] + high[i]) / 2.0);
+
+        let mut best: Option<Cells> = None;
+        for frame in frames(center, triangles) {
+            let mut cells = Cells::new(frame, triangles, rule);
+            cells.refine(TRIAL_CELLS);
+            let is_good = cells.total.tested < cells.total.volume / 2.0;
+            if best
+                .as_ref()
+                .is_none_or(|b| cells.total.volume < b.total.volume)
+            {
+                best = Some(cells);
+            }
+            if is_good {
+                break;
+            }
+        }
+        let mut cells = best.ok_or(ShapeError::NoVolume)?;
+        let double_areas = triangles.iter().map(|[a, b, c]| {
+            let normal = cross(minus(*b, *a), minus(*c, *a));
+            dot(normal, normal).sqrt()
+        });
+        let double_area = double_areas.sum::<f64>();
+        let pieces = |cells: &Cells| {
+            let Cells {
+                frame,
+                triangles,
+                signs,
+                ..
+            } = cells;
+            Pieces::new(frame, triangles, signs, rule, [low, high], double_area)
+        };
+
+        let mut can_be_cut = true;
+        cells.refine(FIRST_LOOK_CELLS);
+        if cells.cells.len() >= FIRST_LOOK_CELLS {
+            let is_hopeless = Solid::new(&cells, [low, high])
+                .is_none_or(|solid| solid.measure_inside() < HOPELESS);
+            if is_hopeless {
+                if let Some(pieces) = pieces(&cells) {
+                    return pieces.map(Self::Pieces);
+                }
+                can_be_cut = false;
+            }
+        }
+        cells.refine(MOST_CELLS);
+        let solid = Solid::new(&cells, [low, high]).ok_or(ShapeError::NoVolume)?;
+        if can_be_cut && solid.measure_inside() < FEWEST_INSIDE {
+            if let Some(pieces) = pieces(&cells) {
+                return pieces.map(Self::Pieces);
+            }
+        }
+        let share = solid.share_inside().ok_or(ShapeError::NoVolume)?;
+        if share * cells.total.volume <= NOISE * double_area {
+            return Err(ShapeError::NoVolume);
+        }
+        Ok(Self::Boxes(solid))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Solid {
     frame: Frame,
+    rule: Rule,
     /// The triangles seen in the frame, with corners that turn
     /// counterclockwise from the top.
     triangles: Vec<Triangle>,
+    signs: Vec<i32>,
     slabs: Vec<Slab>,
     /// Share of the volume taken by each slab and the slabs before it.
     slab_limits: Vec<f64>,
@@ -69,68 +179,50 @@ pub(crate) struct Solid {
 struct Slab {
     low: [f64; 3],
     size: [f64; 3],
-    /// Tells if the points just above the bottom are inside.
-    starts_inside: bool,
+    /// The count of the faces below the slab.
+    count: i32,
     /// Its part of the list of tests.
     first: usize,
     last: usize,
 }
 
 impl Solid {
-    /// The triangles must be closed: each edge belongs to an even number of
-    /// them. They must be between -2 and 2, and have an area.
-    pub(crate) fn new(triangles: &[Triangle]) -> Result<Self, ShapeError> {
-        let corners = || triangles.iter().flatten();
-        let low = [0, 1, 2].map(|i| corners().fold(f64::INFINITY, |low, p| low.min(p[i])));
-        let high = [0, 1, 2].map(|i| corners().fold(f64::NEG_INFINITY, |high, p| high.max(p[i])));
-        let center = [0, 1, 2].map(|i| (low[i] + high[i]) / 2.0);
-
-        let mut best: Option<(Frame, Cells)> = None;
-        for frame in frames(center, triangles) {
-            let mut cells = Cells::new(&frame, triangles);
-            cells.refine(TRIAL_CELLS);
-            let is_good = cells.total.tested < cells.total.volume / 2.0;
-            if best
-                .as_ref()
-                .is_none_or(|(_, b)| cells.total.volume < b.total.volume)
-            {
-                best = Some((frame, cells));
-            }
-            if is_good {
-                break;
-            }
-        }
-        let (frame, mut cells) = best.ok_or(ShapeError::NoVolume)?;
-        cells.refine(MOST_CELLS);
-
-        let covered = cells.total.volume;
+    /// Returns nothing when there is no volume in the cells.
+    fn new(cells: &Cells, [low, high]: [[f64; 3]; 2]) -> Option<Self> {
         let (slabs, tests) = cells.slabs();
-        let mut slab_limits: Vec<_> = slabs
-            .iter()
-            .map(|s| s.size[0] * s.size[1] * s.size[2])
-            .collect();
+        let mut slab_limits: Vec<_> = slabs.iter().map(Slab::volume).collect();
         if slab_limits.iter().sum::<f64>() <= 0.0 {
-            return Err(ShapeError::NoVolume);
+            return None;
         }
         to_limits(&mut slab_limits);
-        let solid = Self {
-            frame,
-            triangles: cells.triangles,
+        Some(Self {
+            frame: cells.frame.clone(),
+            rule: cells.rule,
+            triangles: cells.triangles.clone(),
+            signs: cells.signs.clone(),
             slabs,
             slab_limits,
             tests,
             low,
             high,
-        };
-        let share = solid.share_inside().ok_or(ShapeError::NoVolume)?;
-        let double_areas = triangles.iter().map(|[a, b, c]| {
-            let normal = cross(minus(*b, *a), minus(*c, *a));
-            dot(normal, normal).sqrt()
-        });
-        if share * covered <= NOISE * double_areas.sum::<f64>() {
-            return Err(ShapeError::NoVolume);
-        }
-        Ok(solid)
+        })
+    }
+
+    /// Returns a number that is not larger than the volume, and one that is not
+    /// smaller. Slabs without a test are inside. The others are partly inside.
+    pub(crate) fn volume_bounds(&self) -> [f64; 2] {
+        self.slabs.iter().fold([0.0; 2], |[low, high], slab| {
+            let volume = slab.volume();
+            let is_full = slab.first == slab.last && self.rule.is_inside(slab.count);
+            [low + if is_full { volume } else { 0.0 }, high + volume]
+        })
+    }
+
+    /// Returns about the share of the candidates that are inside.
+    pub(crate) fn measure_inside(&self) -> f64 {
+        let mut random = Uniform::new(0, 0);
+        let hits = (0..MEASURE_POINTS).filter(|_| self.candidate(&mut random).is_some());
+        hits.count() as f64 / MEASURE_POINTS as f64
     }
 
     /// Tries candidates, to know about how many of them are inside. Returns
@@ -159,48 +251,63 @@ impl Solid {
         })
     }
 
-    /// Counts the triangles between the bottom of the slab and the point. Each
-    /// one changes the answer.
+    /// Counts the triangles between the bottom of the slab and the point.
     #[inline]
     fn is_inside(&self, slab: &Slab, p: [f64; 3]) -> bool {
-        let mut is_inside = slab.starts_inside;
+        let mut count = slab.count;
         for &i in &self.tests[slab.first..slab.last] {
-            let triangle = self.triangles[i as usize];
-            is_inside ^= is_above(p, triangle);
+            if is_above(p, self.triangles[i as usize]) {
+                count += self.signs[i as usize];
+            }
         }
-        is_inside
+        self.rule.is_inside(count)
+    }
+}
+
+impl Slab {
+    fn volume(&self) -> f64 {
+        self.size[0] * self.size[1] * self.size[2]
     }
 }
 
 /// Tells if a point is exactly above a triangle, whose corners turn
 /// counterclockwise from the top.
 #[inline]
-fn is_above(p: [f64; 3], triangle: Triangle) -> bool {
+pub(crate) fn is_above(p: [f64; 3], triangle: Triangle) -> bool {
     surrounds(seen_from_top(triangle), [p[0], p[1]]) && height(triangle, p) > 0.0
 }
 
 /// Returns the edges of a triangle in the flat view.
 #[inline]
-fn seen_from_top([a, b, c]: Triangle) -> [[[f64; 2]; 2]; 3] {
+pub(crate) fn seen_from_top([a, b, c]: Triangle) -> [[[f64; 2]; 2]; 3] {
     let [a, b, c] = [a, b, c].map(|[x, y, _]| [x, y]);
     [[a, b], [b, c], [c, a]]
 }
 
 /// A direction to look at the mesh: the last axis goes up.
 #[derive(Debug, Clone, PartialEq)]
-struct Frame {
+pub(crate) struct Frame {
     center: [f64; 3],
     axes: [[f64; 3]; 3],
 }
 
 impl Frame {
+    /// Looks along the z axis.
+    #[cfg(test)]
+    pub(crate) fn from_top() -> Self {
+        Self {
+            center: [0.0; 3],
+            axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        }
+    }
+
     fn to(&self, p: [f64; 3]) -> [f64; 3] {
         let p = minus(p, self.center);
         self.axes.map(|axis| snap(dot(axis, p)))
     }
 
     #[inline]
-    fn back(&self, p: [f64; 3]) -> [f64; 3] {
+    pub(crate) fn back(&self, p: [f64; 3]) -> [f64; 3] {
         let [u, v, w] = self.axes;
         [0, 1, 2].map(|i| self.center[i] + (p[0] * u[i] + p[1] * v[i] + p[2] * w[i]))
     }
@@ -254,17 +361,18 @@ struct Cell {
 
 /// A triangle in a cell, and the heights that it reaches there.
 #[derive(Clone, Copy)]
-struct Part {
-    triangle: u32,
-    low: f64,
-    high: f64,
+pub(crate) struct Part {
+    pub(crate) triangle: u32,
+    pub(crate) low: f64,
+    pub(crate) high: f64,
 }
 
 /// A slab of a cell, and the parts in it.
 struct Layer {
     low: f64,
     high: f64,
-    starts_inside: bool,
+    /// The count of the faces below the layer.
+    count: i32,
     parts: std::ops::Range<usize>,
 }
 
@@ -314,7 +422,14 @@ impl PartialEq for Waiting {
 impl Eq for Waiting {}
 
 struct Cells {
+    frame: Frame,
+    rule: Rule,
+    /// The triangles seen in the frame. Seen from the top, their corners turn
+    /// counterclockwise.
     triangles: Vec<Triangle>,
+    /// What each triangle adds to the count: -1 if its corners were turned the
+    /// other way, and 1 if not.
+    signs: Vec<i32>,
     /// The lowest and highest coordinates of each triangle.
     boxes: Vec<[[f64; 3]; 2]>,
     /// Vertical triangles. Seen from the top they have no area, so points
@@ -331,7 +446,8 @@ struct Cells {
 }
 
 impl Cells {
-    fn new(frame: &Frame, triangles: &[Triangle]) -> Self {
+    fn new(frame: Frame, triangles: &[Triangle], rule: Rule) -> Self {
+        let mut signs = Vec::with_capacity(triangles.len());
         let mut is_vertical = Vec::with_capacity(triangles.len());
         let triangles: Vec<_> = triangles
             .iter()
@@ -339,6 +455,7 @@ impl Cells {
                 let [a, b, c] = t.map(|p| frame.to(p));
                 let area = turn([a, b, c].map(|[x, y, _]| [x, y]));
                 is_vertical.push(area == 0.0);
+                signs.push(if area < 0.0 { -1 } else { 1 });
                 if area < 0.0 {
                     [a, c, b]
                 } else {
@@ -353,7 +470,10 @@ impl Cells {
             .filter_map(|i| place(i, &triangles[i as usize], &boxes[i as usize], low, high))
             .collect();
         let mut cells = Self {
+            frame,
+            rule,
             triangles,
+            signs,
             boxes,
             is_vertical,
             cells: Vec::new(),
@@ -483,7 +603,7 @@ impl Cells {
     /// bottom to the top.
     fn for_each_layer(&self, cell: &Cell, mut found: impl FnMut(Layer)) {
         let center = [0, 1].map(|i| cell.low[i] + (cell.high[i] - cell.low[i]) / 2.0);
-        let mut is_inside = false;
+        let mut count = 0;
         let mut bottom = 0.0;
         let mut first = 0;
         while first < cell.parts.len() {
@@ -495,11 +615,11 @@ impl Cells {
                 high = high.max(cell.parts[last].high);
                 last += 1;
             }
-            if is_inside && low > bottom {
+            if self.rule.is_inside(count) && low > bottom {
                 found(Layer {
                     low: bottom,
                     high: low,
-                    starts_inside: true,
+                    count,
                     parts: 0..0,
                 });
             }
@@ -507,7 +627,7 @@ impl Cells {
                 found(Layer {
                     low,
                     high,
-                    starts_inside: is_inside,
+                    count,
                     parts: first..last,
                 });
             }
@@ -515,7 +635,9 @@ impl Cells {
             // vertical line tells the answer for the whole cell.
             for part in &cell.parts[first..last] {
                 let triangle = self.triangles[part.triangle as usize];
-                is_inside ^= surrounds(seen_from_top(triangle), center);
+                if surrounds(seen_from_top(triangle), center) {
+                    count += self.signs[part.triangle as usize];
+                }
             }
             bottom = high;
             first = last;
@@ -536,7 +658,7 @@ impl Cells {
                 slabs.push(Slab {
                     low,
                     size: minus(high, low),
-                    starts_inside: layer.starts_inside,
+                    count: layer.count,
                     first,
                     last: tests.len(),
                 });
@@ -547,7 +669,7 @@ impl Cells {
 }
 
 /// Returns the lowest and highest coordinates of points.
-fn box_around(points: &[[f64; 3]]) -> [[f64; 3]; 2] {
+pub(crate) fn box_around(points: &[[f64; 3]]) -> [[f64; 3]; 2] {
     let start = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
     points.iter().fold(start, |[low, high], p| {
         [
@@ -559,7 +681,7 @@ fn box_around(points: &[[f64; 3]]) -> [[f64; 3]; 2] {
 
 /// Finds the heights that a triangle reaches in a cell. Returns nothing when
 /// it is not in the cell, or only touches its sides.
-fn place(
+pub(crate) fn place(
     number: u32,
     triangle: &Triangle,
     [start, end]: &[[f64; 3]; 2],
@@ -631,6 +753,13 @@ mod tests {
         hull(&(0..8).map(corner).collect::<Vec<_>>())
     }
 
+    fn boxes(triangles: &[Triangle], rule: Rule) -> Solid {
+        match Filled::new(triangles, rule).unwrap() {
+            Filled::Boxes(solid) => solid,
+            Filled::Pieces(_) => panic!("these solids are not thin"),
+        }
+    }
+
     /// Looks for a point in the slabs. It also checks that the slabs do not
     /// overlap.
     fn holds(solid: &Solid, p: [f64; 3]) -> bool {
@@ -665,7 +794,7 @@ mod tests {
                     hull(&points)
                 })
                 .collect();
-            let solid = Solid::new(&triangles).unwrap();
+            let solid = boxes(&triangles, Rule::Odd);
             for _ in 0..80 {
                 let p = [0, 1, 2].map(|_| random.range(-1.0, 1.0));
                 let above = solid.triangles.iter().filter(|t| {
@@ -712,11 +841,13 @@ mod tests {
     fn boxes_along_the_axes_need_no_test() {
         let mut triangles = cuboid([-1.0; 3], [1.0; 3]);
         triangles.extend(cuboid([-0.3, -0.2, -0.1], [0.4, 0.5, 0.6]));
-        let solid = Solid::new(&triangles).unwrap();
-        assert!(solid.slabs.iter().all(|slab| slab.starts_inside));
+        let solid = boxes(&triangles, Rule::Odd);
+        assert!(solid
+            .slabs
+            .iter()
+            .all(|slab| Rule::Odd.is_inside(slab.count)));
         assert!(solid.tests.is_empty());
-        let volume = |s: &Slab| s.size[0] * s.size[1] * s.size[2];
-        let total: f64 = solid.slabs.iter().map(volume).sum();
+        let total: f64 = solid.slabs.iter().map(Slab::volume).sum();
         assert!((total - (8.0 - 0.343)).abs() < 1e-12);
     }
 }

@@ -68,6 +68,74 @@ The rules are:
 - Parts of the mesh must not overlap or cross each other.
   The package does not check this.
   The space that two parts share then counts as **outside**.
+  The next section has an option for this.
+
+### Your mesh is damaged, or its parts overlap
+
+`Mesh` never repairs anything in silence.
+You must ask for it, with one or more of these options.
+
+```python
+from ubiquitous_umbrella import Mesh
+
+# A box. The last face has its own copy of 4 corners, and they are a little too far.
+corners = [(x, y, z) for z in (0, 1) for y in (0, 1) for x in (0, 1)]
+corners += [(1.000001, 0, 0), (1.000001, 1, 0), (1.000001, 1, 1), (1.000001, 0, 1)]
+faces = [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (8, 9, 10, 11)]
+box = Mesh(corners, faces, join_corners=0.0001)
+print(box.sample_interior(1000, seed=42).shape)  # (1000, 3)
+
+# The last face is missing.
+box = Mesh(corners, faces[:5], close_holes=True)
+print(box.sample_interior(1000, seed=42).shape)  # (1000, 3)
+
+# A second box covers a part of the first one.
+corners = corners[:8] + [(x + 0.5, y, z) for x, y, z in corners[:8]]
+faces = faces[:5] + [(1, 3, 7, 5)]
+faces += [tuple(i + 8 for i in face) for face in faces]
+both = Mesh(corners, faces, fill_overlaps=True)
+print(both.sample_interior(1000, seed=42).shape)  # (1000, 3)
+```
+
+**`join_corners=distance`** closes cracks.
+
+- Corners that are not farther apart than the distance become one corner.
+  The one with the lowest number stays at its place.
+- All the corners of a group must be this close to each other.
+  If A is close to B, and B is close to C, but A is too far from C, you get an error.
+- A corner that is this close to an open edge is put into this edge.
+  This closes a crack between one long edge and several short ones.
+- If a part of the mesh is thinner than the distance, its two sides become the same face.
+  This is an error.
+- Use a distance much smaller than the smallest detail of your mesh.
+
+**`close_holes=True`** adds faces where some are missing.
+**This is a guess.**
+Nothing in the mesh tells what was there.
+
+- The rule is: follow the open edges until you come back to a corner.
+  These edges are one hole.
+- The package looks at the hole from its front, and cuts it into triangles between its own corners.
+- It adds no corner.
+  So a hole in a ball gets a lid that is almost flat, and the volume is a little too small.
+- The new faces are a part of the surface too.
+- If the outline of the hole crosses itself when seen from its front, you get an error.
+
+**`fill_overlaps=True`** makes the solid **all that any part covers**.
+
+- The surface is then only the outside.
+  Faces inside another part get no points.
+  Faces that lie on each other count once.
+- Here the direction of the faces matters.
+  The corners of a face must turn counterclockwise, seen from outside.
+- A part inside another one is a cavity when its faces point the other way, toward the cavity.
+  When they point outward, it is only more material at the same place, and it changes nothing.
+- When the faces of a part do not agree, the package turns them.
+  But if this part is inside another one, nothing tells if it is a cavity.
+  Then you get an error.
+- A part that is inside out and crosses another part is also an error.
+- The mesh must be closed.
+  You can use the three options together.
 
 ## Surface
 
@@ -163,6 +231,108 @@ print(np.any((points[:, 0] > 1) & (points[:, 1] > 1)))  # False
 - Bad: for a thin solid, it keeps almost nothing.
 - Bad: when the line goes exactly through an edge, rounding can count it twice or never.
 
+### A thin wall: another good idea that is wrong
+
+A hollow ball, a pipe or a sheet of metal has a thin wall.
+Rejection keeps almost nothing there.
+If the wall is one millionth of the size, about one candidate in a million is good.
+
+So why not start from the surface?
+Pick a uniform point on the outer faces, and move it inward by a random part of the thickness.
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(42)
+n = 100_000
+# A hollow cube from -1 to 1, with a wall of 0.5.
+points = rng.uniform(-1, 1, (n, 3))
+axis = rng.integers(3, size=n)
+side = rng.choice([-1, 1], size=n)
+points[np.arange(n), axis] = side * (1 - 0.5 * rng.random(n))  # wrong
+in_corners = np.all(np.abs(points) > 0.5, axis=1)
+print(in_corners.mean() > 0.2)  # True: but the 8 corners are only 1/7 of the volume
+```
+
+Why is it wrong?
+Three faces meet at a corner of the cube, so the same space is reached from three sides.
+It is too crowded there.
+On a curved wall, there is another error: the inner side is smaller than the outer side, but it gets as many points.
+With a thinner wall these errors get smaller, but they never go away.
+
+### The right method for a thin wall: cut it into small solids
+
+Cut the wall into small solids that do not overlap, and that fill it exactly.
+Pick one by its volume, then a uniform point in it.
+No point is refused, so a thinner wall is not slower.
+
+Which small solids?
+Look at the wall from the top, and cut this view into triangles.
+Above each one, there is a flat bottom and a flat top.
+The three vertical edges have the thicknesses `h0`, `h1` and `h2`.
+Call the corners of the bottom `a0, a1, a2`, and the corners of the top `b0, b1, b2`.
+Three tetrahedra fill this piece:
+
+| Corners | Volume |
+| --- | --- |
+| `a0, a1, a2, b0` | area × `h0` / 3 |
+| `a1, a2, b0, b1` | area × `h1` / 3 |
+| `a2, b0, b1, b2` | area × `h2` / 3 |
+
+The area is the one of the triangle in the view from the top.
+So we pick a tetrahedron by its thickness.
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(42)
+n = 100_000
+# One piece of a wall. It is 3 times thicker at one corner.
+bottom = np.array([[0, 0, 0.2], [1, 0, 0.5], [0, 1, 0.1]])
+thickness = np.array([0.001, 0.001, 0.003])
+top = bottom + thickness[:, None] * [0, 0, 1]
+corners = np.concatenate([bottom, top])
+
+first = rng.choice(3, size=n, p=thickness / thickness.sum())
+cuts = np.sort(rng.random((n, 3)), axis=1)  # the stick of the tetrahedron lesson
+shares = np.diff(cuts, axis=1, prepend=0, append=1)
+points = np.einsum("ij,ijk->ik", shares, corners[first[:, None] + np.arange(4)])
+
+# The mean of x must be nearer to 0 than in a wall with the same thickness everywhere.
+expected = (thickness.sum() + thickness[1]) / (4 * thickness.sum())
+print(abs(points[:, 0].mean() - expected) < 0.005)  # True
+```
+
+### Parts that overlap: count each place once
+
+The common mistake is to fill each part, and to put all the points together.
+The space that two parts share then gets twice as many points.
+
+The right method is easy when you have a test for each part.
+Pick a part by its volume, then a uniform point in it.
+If an **earlier** part also holds this point, refuse it, and start again with a new part.
+Now each place belongs to one part only.
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(42)
+n = 100_000
+# Two cubes with sides of 2. They share a cube with sides of 1.
+low = np.array([[0, 0, 0], [1, 1, 1]])
+part = rng.integers(2, size=n)  # they have the same volume
+points = low[part] + 2 * rng.random((n, 3))
+
+shared = np.all((points > 1) & (points < 2), axis=1)
+print(shared.mean() > 0.12)  # True: too many, because it is 1/15 of the solid
+points = points[~(shared & (part == 1))]
+shared = np.all((points > 1) & (points < 2), axis=1)
+print(abs(shared.mean() - 1 / 15) < 0.005)  # True
+```
+
+The surface has the same problem, and one more.
+A point on a face inside another part is not on the outside at all.
+
 ### How the package does it
 
 The package uses rejection too, but it does more work before the first point.
@@ -182,9 +352,31 @@ A box that is almost empty would then get as many points as a full box of the sa
 The boxes do not have to be perfect.
 They change only the speed, never the result.
 
-A thin and curved wall is the hardest case.
-Many of its boxes are almost empty, so each point needs more tries.
-A solid that is much too thin gives an error.
+**Thin walls.**
+When fewer than half of the candidates would be inside, the package cuts the solid into exact pieces, like above.
+
+1. It looks at the mesh from one side, and cuts this view into small rectangles with few triangles.
+2. It cuts each rectangle along the edges of its triangles, and where two triangles cross each other.
+3. Over each part of the view, it sorts the triangles by height, and finds the layers that are inside.
+4. It cuts each layer into tetrahedra.
+
+A wall of one millionth of the size is then about as fast as a full solid.
+There are two limits:
+
+- Coordinates have about 16 digits.
+  When the mean thickness is below about 1e-13 of the size, rounding becomes too large, and you get an error.
+- A mesh with a very large number of triangles on top of each other needs too many pieces.
+  Then the package goes back to the boxes.
+  The points are still right, but slower.
+
+**Parts that overlap.**
+With `fill_overlaps`, the package does not only count the triangles below a point.
+Each triangle counts +1 or -1, for the direction it is crossed.
+The point is inside when the sum is not 0.
+
+For the surface, it computes this sum on both sides of a point.
+If both sides are inside, the point is refused, and all starts again with a new triangle.
+Most triangles are fully outside or fully inside another part, so they need no test.
 
 ## Next
 

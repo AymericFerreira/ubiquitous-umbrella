@@ -152,6 +152,7 @@ If you are new to this, start with the disk.
 
 For a convex solid, the corners are enough.
 A solid with inward corners, holes or cavities also needs its faces, because the corners do not tell where the faces are.
+`Mesh` also has [options](doc/Mesh.md#your-mesh-is-damaged-or-its-parts-overlap) to close cracks and holes, and to fill parts that overlap.
 
 One more lesson explains [how to check that points are uniform](doc/Uniformity.md).
 

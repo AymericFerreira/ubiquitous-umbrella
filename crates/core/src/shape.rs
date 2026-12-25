@@ -216,6 +216,21 @@ pub enum ShapeError {
     SizesOutOfRange,
     /// Too many combinations are inside each other.
     TooManyLevels,
+    /// The distance to join the vertices of a mesh is not a finite number
+    /// greater than 0, or it is not smaller than the mesh.
+    InvalidJoinDistance,
+    /// These two vertices of a mesh are farther apart than the distance to
+    /// join them. But another vertex is close to both.
+    LongChain([usize; 2]),
+    /// When the close vertices of a mesh are joined, this face gets the same
+    /// vertices as another face.
+    JoinedFaces(usize),
+    /// The hole of a mesh at the edge between these two vertices could not be
+    /// closed. Seen from its front, its outline crosses or touches itself.
+    HoleNotClosed([usize; 2]),
+    /// Nothing tells which side of a part of a mesh is outside. The edge
+    /// between these two vertices is in this part.
+    UnclearDirections([usize; 2]),
 }
 
 impl fmt::Display for ShapeError {
@@ -280,7 +295,9 @@ impl fmt::Display for ShapeError {
                 return write!(
                     f,
                     "the mesh is not closed, so it has no interior: the edge between vertices \
-                     {from} and {to} must belong to 2 faces, or to another even number of faces"
+                     {from} and {to} must belong to 2 faces, or to another even number of \
+                     faces. If there is only a small crack, join the corners on its two sides. \
+                     If faces are missing, add them"
                 )
             }
             Self::NoVolume => "the mesh holds no volume, or it is too thin for its size",
@@ -302,6 +319,42 @@ impl fmt::Display for ShapeError {
                 "the parts of this combination are too large or too small: use another unit"
             }
             Self::TooManyLevels => "too many combinations are inside each other",
+            Self::InvalidJoinDistance => {
+                "the distance to join corners must be a finite number greater than 0, and smaller \
+                 than the mesh"
+            }
+            Self::LongChain([first, second]) => {
+                return write!(
+                    f,
+                    "vertices {first} and {second} of the mesh are too far apart to be joined, but \
+                     another vertex is close to both: try a larger distance to join all of them, \
+                     or a smaller one"
+                )
+            }
+            Self::JoinedFaces(face) => {
+                return write!(
+                    f,
+                    "face {face} of the mesh gets the same vertices as another face when the close \
+                     corners are joined: a part of the mesh is too thin for this distance, so try \
+                     a smaller one. If two parts of the mesh touch there, fill the overlaps"
+                )
+            }
+            Self::HoleNotClosed([from, to]) => {
+                return write!(
+                    f,
+                    "the hole at the edge between vertices {from} and {to} of the mesh could not \
+                     be closed, because its outline crosses or touches itself: if it is a crack, \
+                     join the close corners, and if not, add the missing faces"
+                )
+            }
+            Self::UnclearDirections([from, to]) => {
+                return write!(
+                    f,
+                    "nothing tells which side is outside for the part of the mesh with vertices \
+                     {from} and {to}: turn all the faces of each part outward, and the faces of a \
+                     cavity toward the cavity"
+                )
+            }
         };
         f.write_str(text)
     }

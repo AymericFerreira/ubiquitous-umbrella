@@ -143,6 +143,10 @@ def test_bad_number_of_points(shape, low, high):
         (lambda: Mesh(BOX, 3), "vertex numbers"),
         (lambda: Mesh(BOX, np.zeros((2, 3))), "integer array"),
         (lambda: Mesh(SQUARE, [(0, 1, 2)]), "groups of 3"),
+        (lambda: Mesh(BOX, BOX_FACES, join_corners=0), "distance"),
+        (lambda: Mesh(BOX, BOX_FACES, join_corners=100), "smaller than the mesh"),
+        (lambda: Mesh(BOX, BOX_FACES, join_corners=1.5), "face 1 .* fill_overlaps=True"),
+        (lambda: Mesh(BOX, BOX_FACES[1:], fill_overlaps=True), "not closed.* close_holes"),
         (lambda: Mesh.convex_hull(BOX[:4]), "one plane"),
         (lambda: Mesh.convex_hull(BOX[:3]), "at least 4"),
         (lambda: Mesh.convex_hull([]), "at least 4"),
@@ -207,6 +211,33 @@ def test_open_mesh_has_no_interior():
     for n in (0, 10, 40_000):
         with pytest.raises(ValueError, match="not closed.* edge between vertices 4 and 5"):
             no_lid.sample_interior(n)
+
+
+def test_mesh_options():
+    points = np.array(BOX, dtype=float)
+    exact = Mesh(BOX, BOX_FACES).sample_interior(100, seed=1)
+
+    # The last face has its own corners, and they are a little too far.
+    cracked = np.concatenate([points, points[[1, 3, 7, 5]] + 1e-7])
+    faces = [*BOX_FACES[:5], (8, 9, 10, 11)]
+    with pytest.raises(ValueError, match="join_corners"):
+        Mesh(cracked, faces).sample_interior(1)
+    joined = Mesh(cracked, faces, join_corners=1e-6)
+    np.testing.assert_array_equal(joined.sample_interior(100, seed=1), exact)
+
+    closed = Mesh(BOX, BOX_FACES[:5], close_holes=True)
+    np.testing.assert_array_equal(closed.sample_interior(100, seed=1), exact)
+
+    # A second box, half a box farther along x. The two make a box 7.5 long.
+    points = np.concatenate([points, points + (2.5, 0, 0)])
+    faces = [*BOX_FACES, *(tuple(i + 8 for i in face) for face in BOX_FACES)]
+    x = Mesh(points, faces, fill_overlaps=True).sample_interior(50_000, seed=1)[:, 0]
+    assert abs(np.mean((x > 5.5) & (x < 8)) - 1 / 3) < 0.01
+    x = Mesh(points, faces).sample_interior(50_000, seed=1)[:, 0]
+    assert not np.any((x > 5.5) & (x < 8))
+
+    with pytest.raises(TypeError):
+        Mesh(BOX, BOX_FACES, 1e-6)
 
 
 def test_convex_hull_ignores_points_inside():

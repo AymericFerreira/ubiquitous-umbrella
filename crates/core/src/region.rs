@@ -53,10 +53,11 @@ pub trait Region<const D: usize>: Shape<D> + Debug + Send {
     /// Returns the size of the interior: an area in 2D, and a volume in 3D.
     ///
     /// It is `None` when no exact size is known. This is the case for a
-    /// [`Combined`] shape, and for a [`Mesh`](crate::Mesh) that has an
-    /// interior and does not come from
-    /// [`Mesh::convex_hull`](crate::Mesh::convex_hull). See
-    /// [`Region::interior_size_bounds`] for them.
+    /// [`Combined`] shape, and for most of the [`Mesh`](crate::Mesh)es that
+    /// have an interior. It is known for a mesh from
+    /// [`Mesh::convex_hull`](crate::Mesh::convex_hull), for most thin ones, and
+    /// for one that boxes can fill exactly. See
+    /// [`Region::interior_size_bounds`] for the others.
     fn interior_size(&self) -> Option<f64>;
 
     /// Returns two numbers. The size of the interior is never below the first
@@ -70,7 +71,9 @@ pub trait Region<const D: usize>: Shape<D> + Debug + Send {
 
     /// Returns the size of the surface: a length in 2D, and an area in 3D.
     ///
-    /// It is `None` only for a [`Combined`] shape.
+    /// It is `None` for a [`Combined`] shape, and for a
+    /// [`Mesh`](crate::Mesh) with faces that are partly hidden inside another
+    /// part.
     fn surface_size(&self) -> Option<f64>;
 
     /// Tries once to make a point inside the shape. A combination needs this.

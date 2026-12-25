@@ -1,7 +1,7 @@
 //! Tells if a point is inside a closed mesh.
 //!
 //! The rule is the one of the interior points: count the triangles below the
-//! point, and an odd number means inside. To look at few triangles, the mesh
+//! point, and see what the count means. To look at few triangles, the mesh
 //! is seen along one axis, and this flat view is cut into equal cells. Each
 //! cell has a list of the triangles that can be above or below its points.
 
@@ -9,6 +9,7 @@ use crate::{
     flat::{scale, snap, surrounds, turn},
     hull::height,
     region::{box_around, edges_of, is_in_box},
+    solid::Rule,
 };
 
 type Triangle = [[f64; 3]; 3];
@@ -28,6 +29,9 @@ pub(super) struct Lookup {
     /// The triangles that can be seen from the top. Their corners turn
     /// counterclockwise there.
     triangles: Vec<Triangle>,
+    /// +1 or -1 for each triangle: the side that it shows to the top.
+    signs: Vec<i32>,
+    rule: Rule,
     bounds: [[f64; 3]; 2],
     /// The number of cells along each side.
     side: usize,
@@ -38,12 +42,12 @@ pub(super) struct Lookup {
 
 impl Lookup {
     /// The triangles must have an interior.
-    pub(super) fn new(triangles: &[Triangle]) -> Self {
+    pub(super) fn new(triangles: &[Triangle], rule: Rule) -> Self {
         let mut scaled = triangles.to_vec();
         let power = scale(scaled.as_flattened_mut());
         let mut best: Option<(f64, Self)> = None;
         for axis in 0..3 {
-            let mut lookup = Self::along(axis, &scaled, power);
+            let mut lookup = Self::along(axis, &scaled, rule, power);
             // With long triangles, many small cells would need long lists.
             let most = ENTRIES_PER_TRIANGLE * lookup.triangles.len();
             while lookup.side > 1 && lookup.count() > most {
@@ -60,20 +64,26 @@ impl Lookup {
     }
 
     /// Turns the mesh, to look along an axis. The lists are still empty.
-    fn along(axis: usize, scaled: &[Triangle], power: f64) -> Self {
+    fn along(axis: usize, scaled: &[Triangle], rule: Rule, power: f64) -> Self {
         let turned = scaled.iter().map(|t| t.map(|p| seen_along(axis, p)));
         let visible = turned.filter_map(|[a, b, c]| {
             let area = turn([a, b, c].map(|[x, y, _]| [x, y]));
             let is_visible = area != 0.0;
-            is_visible.then_some(if area < 0.0 { [a, c, b] } else { [a, b, c] })
+            is_visible.then_some(if area < 0.0 {
+                ([a, c, b], -1)
+            } else {
+                ([a, b, c], 1)
+            })
         });
-        let triangles: Vec<_> = visible.collect();
+        let (triangles, signs): (Vec<_>, Vec<_>) = visible.unzip();
         let finest = (triangles.len() as f64).sqrt().ceil() as usize;
         Self {
             power,
             axis,
             bounds: box_around(triangles.as_flattened()),
             triangles,
+            signs,
+            rule,
             side: finest.clamp(1, MOST_CELLS),
             starts: Vec::new(),
             entries: Vec::new(),
@@ -90,8 +100,9 @@ impl Lookup {
         let [first, last] = [list, list + 1].map(|i| self.starts[i] as usize);
         let below = self.entries[first..last]
             .iter()
-            .filter(|i| is_above(p, self.triangles[**i as usize]));
-        below.count() % 2 == 1
+            .map(|i| *i as usize)
+            .filter(|i| is_above(p, self.triangles[*i]));
+        self.rule.is_inside(below.map(|i| self.signs[i]).sum())
     }
 
     /// Returns the place of the cell of a point. A larger coordinate never

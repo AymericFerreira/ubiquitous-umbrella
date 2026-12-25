@@ -1,7 +1,6 @@
 use super::{Interior, Mesh};
 use crate::{
-    flat::{pick, scale, triangle_point},
-    hull::height,
+    flat::{pick, triangle_point},
     region::{box_around, triangle_normal, triangle_size},
     Region, Shape, Uniform,
 };
@@ -20,35 +19,21 @@ impl Region<3> for Mesh {
 
     /// It is 0 without an interior.
     fn interior_size(&self) -> Option<f64> {
-        match &self.interior {
-            Ok(Interior::Convex(top, _)) => {
-                let mut points = self.triangles.as_flattened().to_vec();
-                points.push(*top);
-                let power = scale(&mut points);
-                let top = points[points.len() - 1];
-                let (triangles, _) = points.as_chunks::<3>();
-                let volume: f64 = triangles.iter().map(|t| height(*t, top).abs()).sum();
-                Some(volume / 6.0 * power * power * power)
-            }
-            Ok(Interior::Boxes(..)) => None,
-            Err(_) => Some(0.0),
-        }
+        let [low, high] = self.interior_size_bounds();
+        (low == high).then_some(low)
     }
 
     /// The boxes that are fully inside give the first number, and all the
-    /// boxes give the second one.
+    /// boxes give the second one. A convex hull and a thin mesh have no such
+    /// boxes, and their volume is known.
     fn interior_size_bounds(&self) -> [f64; 2] {
-        match &self.interior {
-            Ok(Interior::Boxes(solid, power)) => {
-                solid.size_bounds().map(|v| v * power * power * power)
-            }
-            _ => [self.interior_size().unwrap_or(0.0); 2],
-        }
+        self.volume_bounds().unwrap_or([0.0; 2])
     }
 
-    /// Faces that overlap count twice, like for the points.
+    /// Faces that overlap count twice, like for the points. It is not known
+    /// when some faces are partly inside another part.
     fn surface_size(&self) -> Option<f64> {
-        Some(self.triangles.iter().map(|t| triangle_size(*t)).sum())
+        self.hidden.is_none().then(|| self.surface_cover())
     }
 
     fn interior_candidate(&self, random: &mut Uniform) -> Option<[f64; 3]> {
@@ -57,7 +42,7 @@ impl Region<3> for Mesh {
                 let p = solid.candidate(random)?;
                 Some(p.map(|v| v * power))
             }
-            Ok(Interior::Convex(..)) => Some(self.interior_point(random)),
+            Ok(Interior::Convex(..) | Interior::Pieces(..)) => Some(self.interior_point(random)),
             Err(_) => None,
         }
     }
@@ -67,7 +52,17 @@ impl Region<3> for Mesh {
     }
 
     fn surface_candidate(&self, random: &mut Uniform) -> Option<([f64; 3], [f64; 3])> {
-        let triangle = self.triangles[pick(&self.triangle_limits, random)];
-        Some((triangle_point(triangle, random), triangle_normal(triangle)))
+        let (point, triangle) = match &self.hidden {
+            Some(hidden) => self.visible_candidate(hidden, random)?,
+            None => {
+                let triangle = pick(&self.triangle_limits, random);
+                (triangle_point(self.triangles[triangle], random), triangle)
+            }
+        };
+        Some((point, triangle_normal(self.triangles[triangle])))
+    }
+
+    fn surface_cover(&self) -> f64 {
+        self.triangles.iter().map(|t| triangle_size(*t)).sum()
     }
 }

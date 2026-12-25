@@ -267,7 +267,8 @@ fn sizes_are_right() {
     check3(&Triangle3D::new([a, b, c]).unwrap(), 6.0, 12.0);
 
     let l_shape = l_mesh();
-    assert_eq!(l_shape.interior_size(), None);
+    // Boxes along the axes fill it exactly.
+    assert_close(l_shape.interior_size(), 4.0);
     let [least, most] = l_shape.interior_size_bounds();
     assert!(least <= 4.0 + 1e-12 && 4.0 <= most + 1e-12);
     assert_close(l_shape.surface_size(), 18.0);
