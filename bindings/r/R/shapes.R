@@ -10,13 +10,24 @@ Triangle <- function(a, b, c) {
   new_shape("triangle", numbers(a, 2), numbers(b, 2), numbers(c, 2))
 }
 
-Polygon <- function(vertices) {
-  if (is.data.frame(vertices)) vertices <- as.matrix(vertices)
-  if (!is.matrix(vertices) || !is.numeric(vertices) || ncol(vertices) != 2) {
-    stop("vertices must be a matrix of numbers with 2 columns", call. = FALSE)
+Polygon <- function(vertices, holes = NULL) {
+  if (!is.null(holes) && (!is.list(holes) || is.data.frame(holes))) {
+    stop("holes must be a list, with one matrix for each hole", call. = FALSE)
   }
-  # The library reads one vertex after the other.
-  new_shape("polygon", as.double(t(vertices)))
+  outline <- coordinates(vertices, 2, "vertices")
+  holes <- lapply(holes, coordinates, 2, "each hole")
+  rings <- c(list(outline), unname(holes))
+  prepared_shape("polygon", unlist(rings), sizes = lengths(rings) / 2)
+}
+
+Mesh <- function(vertices, faces) {
+  vertices <- coordinates(vertices, 3, "vertices")
+  faces <- face_list(faces)
+  prepared_shape("mesh", vertices, faces$sizes, faces$numbers)
+}
+
+ConvexHull <- function(points) {
+  prepared_shape("convex_hull", coordinates(points, 3, "points"))
 }
 
 Sphere <- function(radius = 1, center = c(0, 0, 0)) {
@@ -68,4 +79,42 @@ numbers <- function(x, count) {
     stop(deparse(substitute(x)), " must be ", expected, call. = FALSE)
   }
   as.double(x)
+}
+
+# These shapes can be slow to prepare, so the library keeps them ready.
+prepared_shape <- function(name, vertices, sizes = double(), faces = double()) {
+  input <- list(name, vertices, as.double(sizes), as.double(faces))
+  structure(list(name = name, prepared = .Call(C_prepare_shape, input)), class = "umbrella_shape")
+}
+
+# The library reads one vertex after the other.
+coordinates <- function(x, count, name) {
+  if (is.data.frame(x)) x <- as.matrix(x)
+  if (!is.matrix(x) || !is.numeric(x) || ncol(x) != count) {
+    stop(name, " must be a matrix of numbers with ", count, " columns", call. = FALSE)
+  }
+  as.double(t(x))
+}
+
+# Returns the number of vertices of each face, and all the vertex numbers.
+face_list <- function(faces) {
+  if (is.data.frame(faces)) faces <- as.matrix(faces)
+  if (is.matrix(faces) && is.numeric(faces)) {
+    # NA at the end of a row means that the face has fewer vertices.
+    sizes <- rowSums(!is.na(faces))
+    rows <- t(faces)
+    numbers <- as.double(rows[row(rows) <= rep(sizes, each = ncol(faces))])
+  } else if (is.list(faces) && all(vapply(faces, is.numeric, NA))) {
+    sizes <- lengths(faces)
+    numbers <- as.double(unlist(faces))
+  } else {
+    stop("faces must be a matrix of vertex numbers, or a list of them", call. = FALSE)
+  }
+  wrong <- !is.finite(numbers) | numbers < 1 | numbers != floor(numbers)
+  if (any(wrong)) {
+    face <- rep(seq_along(sizes), sizes)[which(wrong)[1]]
+    stop("face ", face, " of the mesh must have whole numbers, 1 or more: the first vertex is 1",
+         call. = FALSE)
+  }
+  list(sizes = sizes, numbers = numbers)
 }

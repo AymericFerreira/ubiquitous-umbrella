@@ -3,10 +3,10 @@ Title: Uniform Random Points in and on Geometric Shapes
 Version: 0.1.0
 Authors@R: person("Aymeric", "Ferreira", role = c("aut", "cre", "cph"),
     email = "maintainer-to-fill-in@example.com")
-Description: Gives uniform random points inside 13 shapes in 2D and 3D, and on
+Description: Gives uniform random points inside 14 shapes in 2D and 3D, and on
     their boundary. The shapes are the disk, rectangle, triangle, polygon,
-    sphere, cuboid, cylinder, cone, capsule, ellipsoid, torus, tetrahedron, and
-    triangle in 3D. "Uniform" means that no part of a shape gets more points
+    sphere, cuboid, cylinder, cone, capsule, ellipsoid, torus, tetrahedron,
+    triangle in 3D, and mesh. "Uniform" means that no part of a shape gets more points
     than it should. The points are computed in Rust, on all the processor cores.
 License: MIT + file LICENSE | Apache License 2.0
 URL: https://github.com/AymericFerreira/ubiquitous-umbrella

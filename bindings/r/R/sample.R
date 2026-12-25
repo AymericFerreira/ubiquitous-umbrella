@@ -14,6 +14,9 @@ sample_points <- function(shape, on_surface, n, seed) {
   n <- whole(n, "n", .Machine$integer.max)
   # Above this limit, a double cannot hold every whole number.
   seed <- if (is.null(seed)) random_seed() else whole(seed, "seed", 2^53 - 1)
+  if (!is.null(shape$prepared)) {
+    return(.Call(C_sample_prepared, shape$prepared, on_surface, n, seed))
+  }
   .Call(C_sample_points, shape$name, shape$values, on_surface, n, seed)
 }
 
