@@ -5,6 +5,7 @@
 
 mod capsule;
 mod checks;
+mod combined;
 mod cone;
 mod cuboid;
 mod cylinder;

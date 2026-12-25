@@ -11,6 +11,7 @@
 
 mod capsule;
 mod carlson;
+mod combined;
 mod cone;
 mod cuboid;
 mod cylinder;
@@ -33,6 +34,7 @@ mod triangle;
 mod triangle3d;
 
 pub use capsule::Capsule;
+pub use combined::Combined;
 pub use cone::Cone;
 pub use cuboid::Cuboid;
 pub use cylinder::Cylinder;

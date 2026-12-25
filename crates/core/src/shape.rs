@@ -202,6 +202,20 @@ pub enum ShapeError {
     /// The points for a convex hull are in one plane, or there are fewer
     /// than 4.
     FlatHull,
+    /// Nothing is left of a combination of shapes, or too little to find
+    /// points in it.
+    NothingLeft,
+    /// The surface of a combination is too small, compared to the surfaces of
+    /// its parts.
+    SurfaceTooSmall,
+    /// A part of a combination has no thickness, or it is too thin for the
+    /// size of all the parts and for their distance from 0.
+    PartTooThin,
+    /// The sizes of the parts of a combination are too large or too small for
+    /// an `f64`.
+    SizesOutOfRange,
+    /// Too many combinations are inside each other.
+    TooManyLevels,
 }
 
 impl fmt::Display for ShapeError {
@@ -273,6 +287,21 @@ impl fmt::Display for ShapeError {
             Self::FlatHull => {
                 "a convex hull needs at least 4 points, and they must not all be in one plane"
             }
+            Self::NothingLeft => {
+                "nothing is left of this combination of shapes, or too little to find points in it"
+            }
+            Self::SurfaceTooSmall => {
+                "the surface of this combination is too small, compared to the surfaces of its \
+                 parts: use smaller parts"
+            }
+            Self::PartTooThin => {
+                "a part of this combination has no thickness, or it is too thin for the size of \
+                 all the parts and for their distance from 0"
+            }
+            Self::SizesOutOfRange => {
+                "the parts of this combination are too large or too small: use another unit"
+            }
+            Self::TooManyLevels => "too many combinations are inside each other",
         };
         f.write_str(text)
     }

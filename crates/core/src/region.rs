@@ -2,12 +2,13 @@ use std::{fmt::Debug, sync::Arc};
 
 use crate::{
     flat::{cross, minus, scale, surrounds},
-    Shape, ShapeError, Uniform,
+    Combined, Shape, ShapeError, Uniform,
 };
 
 /// A shape that also knows which points it holds, and how large it is.
 ///
-/// All the shapes of this crate are regions.
+/// All the shapes of this crate are regions. [`Combined`] makes a new shape
+/// from two regions.
 ///
 /// "Size" has a meaning in 2D and in 3D:
 ///
@@ -45,15 +46,17 @@ pub trait Region<const D: usize>: Shape<D> + Debug + Send {
 
     /// Returns the lowest and the highest corner of a box around the shape.
     ///
-    /// It is the smallest box with sides along the axes.
+    /// It is the smallest box with sides along the axes. Only for a
+    /// [`Combined`] shape, the box can be larger than needed.
     fn bounds(&self) -> [[f64; D]; 2];
 
     /// Returns the size of the interior: an area in 2D, and a volume in 3D.
     ///
     /// It is `None` when no exact size is known. This is the case for a
-    /// [`Mesh`](crate::Mesh) that has an interior and does not come from
+    /// [`Combined`] shape, and for a [`Mesh`](crate::Mesh) that has an
+    /// interior and does not come from
     /// [`Mesh::convex_hull`](crate::Mesh::convex_hull). See
-    /// [`Region::interior_size_bounds`] for it.
+    /// [`Region::interior_size_bounds`] for them.
     fn interior_size(&self) -> Option<f64>;
 
     /// Returns two numbers. The size of the interior is never below the first
@@ -66,6 +69,8 @@ pub trait Region<const D: usize>: Shape<D> + Debug + Send {
     }
 
     /// Returns the size of the surface: a length in 2D, and an area in 3D.
+    ///
+    /// It is `None` only for a [`Combined`] shape.
     fn surface_size(&self) -> Option<f64>;
 
     /// Tries once to make a point inside the shape. A combination needs this.
@@ -97,6 +102,12 @@ pub trait Region<const D: usize>: Shape<D> + Debug + Send {
     /// points. It is infinite when it is not known.
     fn surface_cover(&self) -> f64 {
         self.surface_size().unwrap_or(f64::INFINITY)
+    }
+
+    /// Lets a combination look into another one.
+    #[doc(hidden)]
+    fn as_combined(&self) -> Option<&Combined<D>> {
+        None
     }
 }
 
@@ -152,6 +163,10 @@ impl<const D: usize, S: Region<D> + ?Sized> Region<D> for Arc<S> {
 
     fn surface_cover(&self) -> f64 {
         (**self).surface_cover()
+    }
+
+    fn as_combined(&self) -> Option<&Combined<D>> {
+        (**self).as_combined()
     }
 }
 

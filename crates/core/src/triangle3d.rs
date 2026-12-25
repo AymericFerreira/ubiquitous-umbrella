@@ -14,7 +14,8 @@ use crate::{
 /// `Triangle`.
 ///
 /// It has no thickness. So [`Region::contains`] is false for every point, also
-/// for the points that [`Shape::sample_interior`] gives.
+/// for the points that [`Shape::sample_interior`] gives. And it cannot be a
+/// part of a [`Combined`](crate::Combined) shape.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Triangle3D {
     vertices: [[f64; 3]; 3],

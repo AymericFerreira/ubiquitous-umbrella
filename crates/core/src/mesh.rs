@@ -47,7 +47,7 @@ pub struct Mesh {
     triangle_limits: Vec<f64>,
     interior: Result<Interior, ShapeError>,
     /// Finds the triangles near a point. Only a mesh with an interior has it.
-    lookup: Option<Lookup>,
+    lookup: Option<Box<Lookup>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -200,7 +200,7 @@ impl Mesh {
         let triangles: Vec<_> = triangles.iter().map(|t| t.map(|i| vertices[i])).collect();
         Ok(Self {
             vertices: vertices.to_vec(),
-            lookup: interior.is_ok().then(|| Lookup::new(&triangles)),
+            lookup: interior.is_ok().then(|| Box::new(Lookup::new(&triangles))),
             triangles,
             triangle_limits,
             interior,
