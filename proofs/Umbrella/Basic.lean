@@ -179,6 +179,12 @@ theorem congr_fun {F' : α → β} (h : Carries F μ c ν) (e : ∀ x, F x = F' 
 theorem isUniform [IsProbabilityMeasure μ] {S : Set β} (h : Carries F μ c (ν.restrict S)) :
     IsUniform ν S μ F := .of_smul h.measurable h.map_eq
 
+/-- A uniform law, seen as a step. -/
+theorem of_isUniform [IsProbabilityMeasure μ] {S : Set β} (h : IsUniform ν S μ F) :
+    Carries F μ (ν S)⁻¹.toReal (ν.restrict S) :=
+  ⟨h.measurable, ENNReal.toReal_nonneg, by
+    rw [h.law, ENNReal.ofReal_toReal (ENNReal.inv_ne_top.2 h.size_ne_zero)]⟩
+
 /-- A step with a density `J` instead of a constant. -/
 theorem of_density {J : α → ℝ} {j : ℝ} {U : Set α} (hU : MeasurableSet U) (hF : Measurable F)
     (h : Measure.map F ((μ.restrict U).withDensity fun x => ENNReal.ofReal (J x)) = ν)

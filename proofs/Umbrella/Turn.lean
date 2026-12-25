@@ -317,4 +317,9 @@ theorem line_null (z : ℝ) : volume {p : ℝ × ℝ | p.2 = z} = 0 := by
   rw [Measure.volume_eq_prod, Measure.prod_prod]
   simp
 
+/-- Almost no point has a given height. -/
+theorem ae_ne_line (z : ℝ) : ∀ᵐ p : ℝ × ℝ, p.2 ≠ z := by
+  rw [ae_iff]
+  simpa using line_null z
+
 end Umbrella
