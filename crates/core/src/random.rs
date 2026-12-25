@@ -97,4 +97,25 @@ mod tests {
         seen.sort_by(f64::total_cmp);
         assert!(seen.windows(2).all(|pair| pair[0] < pair[1]));
     }
+
+    #[test]
+    fn filling_is_the_same_as_one_by_one() {
+        let [mut one, mut many] = [(); 2].map(|()| Uniform::new(1, 5));
+        for count in [1, 3, 0, 64, 65, 31, 500] {
+            let mut numbers = vec![0.0; count];
+            many.fill(&mut numbers);
+            assert!(numbers.iter().all(|u| *u == one.unit()));
+            assert_eq!(many.detour().unit(), one.detour().unit());
+        }
+    }
+
+    #[test]
+    fn earlier_places_have_the_same_detour() {
+        let mut random = Uniform::new(1, 5);
+        random.fill(&mut [0.0; 61]);
+        let mut expected = random.detour();
+        random.fill(&mut [0.0; 99]);
+        let mut found = random.detour_before(99);
+        assert_eq!(found.units::<9>(), expected.units::<9>());
+    }
 }
