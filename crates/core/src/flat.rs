@@ -1,5 +1,7 @@
 //! Helpers for shapes with straight edges and flat faces.
 
+use robust::{orient2d, Coord};
+
 use crate::Uniform;
 
 /// A shape is refused as flat when its thinnest side is smaller than this
@@ -7,10 +9,11 @@ use crate::Uniform;
 pub(crate) const THINNEST: f64 = 1e-14;
 
 /// Divides the vertices by a power of two, to bring them between -2 and 2.
+/// Returns this power.
 ///
 /// Areas and lengths then stay finite for huge vertices. A power of two adds
 /// no rounding error, so points on one line stay on one line.
-pub(crate) fn scale<const D: usize>(vertices: &mut [[f64; D]]) {
+pub(crate) fn scale<const D: usize>(vertices: &mut [[f64; D]]) -> f64 {
     const EXPONENT: u64 = 0x7FF0_0000_0000_0000;
     let largest = vertices
         .iter()
@@ -19,6 +22,20 @@ pub(crate) fn scale<const D: usize>(vertices: &mut [[f64; D]]) {
     let power = f64::from_bits(largest.to_bits() & EXPONENT).max(f64::MIN_POSITIVE);
     for v in vertices.iter_mut().flatten() {
         *v /= power;
+    }
+    power
+}
+
+/// Replaces a tiny number by 0, in a shape with a size of about 1.
+///
+/// The exact tests multiply 3 coordinates. With smaller numbers, the result
+/// could be too small for an f64. Then the tests would not be exact.
+#[inline]
+pub(crate) fn snap(value: f64) -> f64 {
+    if value.abs() < 1e-60 {
+        0.0
+    } else {
+        value
     }
 }
 
@@ -32,12 +49,54 @@ pub(crate) fn extent<const D: usize>(vertices: &[[f64; D]]) -> f64 {
     })
 }
 
+/// Returns twice the area of a triangle. It is negative when the vertices
+/// turn clockwise, and 0 when they are on one line.
+///
+/// The sign is always right, even with rounding. Without that, a valid
+/// polygon could be refused, or cut in a wrong way.
+#[inline]
+pub(crate) fn turn(triangle: [[f64; 2]; 3]) -> f64 {
+    let [a, b, c] = triangle.map(|[x, y]| Coord { x, y });
+    orient2d(a, b, c)
+}
+
+/// Tells if a point is inside closed outlines, given by all their edges.
+///
+/// It counts the edges below the point. An odd number means inside. The
+/// result is exact. For a point exactly on an edge, the answer depends on this
+/// edge only. So two triangles that share the edge never both hold the point,
+/// and never both miss it.
+#[inline]
+pub(crate) fn surrounds(edges: impl IntoIterator<Item = [[f64; 2]; 2]>, p: [f64; 2]) -> bool {
+    let mut inside = false;
+    for [a, b] in edges {
+        if (a[0] > p[0]) != (b[0] > p[0]) {
+            let (left, right) = if a[0] > p[0] { (b, a) } else { (a, b) };
+            inside ^= turn([left, right, p]) >= 0.0;
+        }
+    }
+    inside
+}
+
+pub(crate) fn minus(p: [f64; 3], q: [f64; 3]) -> [f64; 3] {
+    [p[0] - q[0], p[1] - q[1], p[2] - q[2]]
+}
+
+pub(crate) fn dot(p: [f64; 3], q: [f64; 3]) -> f64 {
+    p[0] * q[0] + p[1] * q[1] + p[2] * q[2]
+}
+
+pub(crate) fn cross(p: [f64; 3], q: [f64; 3]) -> [f64; 3] {
+    [
+        p[1] * q[2] - p[2] * q[1],
+        p[2] * q[0] - p[0] * q[2],
+        p[0] * q[1] - p[1] * q[0],
+    ]
+}
+
 /// Returns the area of a triangle in 3D.
 pub(crate) fn triangle_area([a, b, c]: [[f64; 3]; 3]) -> f64 {
-    let [u, v] = [b, c].map(|p| [p[0] - a[0], p[1] - a[1], p[2] - a[2]]);
-    let x = u[1] * v[2] - u[2] * v[1];
-    let y = u[2] * v[0] - u[0] * v[2];
-    let z = u[0] * v[1] - u[1] * v[0];
+    let [x, y, z] = cross(minus(b, a), minus(c, a));
     x.hypot(y).hypot(z) / 2.0
 }
 
@@ -94,6 +153,20 @@ pub(crate) fn triangle_point<const D: usize>(
         (s, t) = (1.0 - s, 1.0 - t);
     }
     mix(a, [b, c], [s, t])
+}
+
+/// Returns a uniform point in a tetrahedron.
+///
+/// Three uniform cuts split a line of length 1 into 4 gaps. The gaps are
+/// uniform among all sets of 4 shares with a sum of 1. So they are the
+/// shares of the 4 vertices.
+#[inline]
+pub(crate) fn tetrahedron_point([a, b, c, d]: [[f64; 3]; 4], random: &mut Uniform) -> [f64; 3] {
+    let (x, y, z) = (random.unit(), random.unit(), random.unit());
+    let low = x.min(y).min(z);
+    let middle = x.min(y).max(x.max(y).min(z));
+    let high = x.max(y).max(z);
+    mix(a, [b, c, d], [low, middle - low, high - middle])
 }
 
 /// Returns a uniform point on a straight edge.

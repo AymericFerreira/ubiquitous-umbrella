@@ -1,5 +1,5 @@
 use ubiquitous_umbrella::{
-    Capsule, Cone, Cuboid, Cylinder, Disk, Ellipsoid, Polygon, Rectangle, Shape, ShapeError,
+    Capsule, Cone, Cuboid, Cylinder, Disk, Ellipsoid, Mesh, Polygon, Rectangle, Shape, ShapeError,
     Sphere, Tetrahedron, Torus, Triangle, Triangle3D, BLOCK,
 };
 
@@ -423,6 +423,459 @@ fn columns_hold_the_same_points() {
             for (i, point) in points.iter().enumerate() {
                 assert_eq!([columns[i], columns[n + i], columns[2 * n + i]], *point);
             }
+        }
+    }
+}
+
+/// These points were made before polygons could have holes.
+#[test]
+fn polygons_without_holes_keep_their_points() {
+    // Whole numbers and basic operations, so every system gives these bits.
+    let vertices = [
+        [3.0, -7.0],
+        [8.0, -6.5],
+        [6.0, -5.5],
+        [7.5, -2.0],
+        [5.0, -4.0],
+        [2.0, -3.0],
+    ];
+    let polygon = Polygon::new(&vertices).unwrap();
+    let start = 0xcbf2_9ce4_8422_2325u64;
+    let hash = polygon
+        .sample_interior(40_000, 7)
+        .iter()
+        .flatten()
+        .fold(start, |hash, v| {
+            (hash ^ v.to_bits()).wrapping_mul(0x100_0000_01b3)
+        });
+    assert_eq!(hash, 0x9260_cd45_377f_5b6c);
+    let no_holes: [[[f64; 2]; 3]; 0] = [];
+    assert_eq!(Polygon::with_holes(&vertices, &no_holes), Ok(polygon));
+}
+
+const SQUARE: [[f64; 2]; 4] = [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]];
+
+fn square_hole(x: f64, y: f64, size: f64) -> Vec<[f64; 2]> {
+    [[0.0, 0.0], [size, 0.0], [size, size], [0.0, size]]
+        .map(|v| [x + v[0], y + v[1]])
+        .to_vec()
+}
+
+#[test]
+fn bad_holes_are_refused() {
+    let hole = square_hole;
+    let bow_tie = vec![[1.0, 1.0], [2.0, 2.0], [2.0, 1.0], [1.0, 2.0]];
+    let flat = vec![[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]];
+    for (holes, error) in [
+        (vec![vec![]], ShapeError::TooFewVertices),
+        (
+            vec![vec![[1.0, 1.0], [2.0, 1.0]]],
+            ShapeError::TooFewVertices,
+        ),
+        (vec![hole(1.0, f64::NAN, 1.0)], ShapeError::InvalidVertex),
+        (vec![flat], ShapeError::FlatPolygon),
+        (vec![bow_tie], ShapeError::SelfIntersectingPolygon),
+        (vec![hole(20.0, 1.0, 1.0)], ShapeError::HoleOutside),
+        (vec![hole(-5.0, -5.0, 20.0)], ShapeError::HoleOutside),
+        // On the outline, over the outline, and a corner on the outline.
+        (vec![hole(0.0, 1.0, 1.0)], ShapeError::TouchingHoles),
+        (vec![hole(9.5, 1.0, 1.0)], ShapeError::TouchingHoles),
+        (vec![SQUARE.to_vec()], ShapeError::TouchingHoles),
+        (
+            vec![vec![[0.0, 5.0], [1.0, 4.0], [1.0, 6.0]]],
+            ShapeError::TouchingHoles,
+        ),
+        // Two holes: overlap, shared side, shared corner, one in the other,
+        // and the same one twice.
+        (
+            vec![hole(1.0, 1.0, 2.0), hole(2.0, 2.0, 2.0)],
+            ShapeError::TouchingHoles,
+        ),
+        (
+            vec![hole(1.0, 1.0, 2.0), hole(3.0, 1.0, 2.0)],
+            ShapeError::TouchingHoles,
+        ),
+        (
+            vec![hole(1.0, 1.0, 2.0), hole(3.0, 3.0, 2.0)],
+            ShapeError::TouchingHoles,
+        ),
+        (
+            vec![hole(1.0, 1.0, 5.0), hole(2.0, 2.0, 1.0)],
+            ShapeError::TouchingHoles,
+        ),
+        (
+            vec![hole(2.0, 2.0, 1.0), hole(1.0, 1.0, 5.0)],
+            ShapeError::TouchingHoles,
+        ),
+        (vec![hole(1.0, 1.0, 2.0); 2], ShapeError::TouchingHoles),
+    ] {
+        assert_eq!(
+            Polygon::with_holes(&SQUARE, &holes),
+            Err(error),
+            "{holes:?}"
+        );
+    }
+}
+
+#[test]
+fn polygons_can_have_many_holes() {
+    let holes: Vec<_> = (0..400)
+        .map(|i| {
+            square_hole(
+                f64::from(i % 20) / 2.0 + 0.1,
+                f64::from(i / 20) / 2.0 + 0.1,
+                0.25,
+            )
+        })
+        .collect();
+    let polygon = Polygon::with_holes(&SQUARE, &holes).unwrap();
+    assert_eq!(polygon.holes(), holes);
+    let is_in_hole = |p: &[f64; 2]| {
+        p.iter().all(|v| {
+            let place = (v - 0.1).rem_euclid(0.5);
+            1e-9 < place && place < 0.25 - 1e-9
+        })
+    };
+    assert!(!polygon.sample_interior(20_000, 7).iter().any(is_in_hole));
+    assert_in_box(&polygon, [0.0; 2], [10.0; 2]);
+}
+
+#[test]
+fn polygons_with_holes_can_be_huge_tiny_or_far_away() {
+    for (size, away) in [(1.7e307, 0.0), (1e-300, 0.0), (1.0, 1e12)] {
+        let place = |v: [f64; 2]| v.map(|v| away + v * size);
+        let outline = SQUARE.map(place);
+        let hole = square_hole(4.0, 4.0, 2.0).into_iter().map(place).collect();
+        let polygon = Polygon::with_holes(&outline, &[hole] as &[Vec<_>]).unwrap();
+        assert_in_box(&polygon, outline[0], outline[2]);
+        let [low, high] = [4.0, 6.0].map(|v| place([v; 2])[0]);
+        for p in polygon.sample_interior(1000, 7) {
+            assert!(p.iter().any(|v| *v <= low || *v >= high), "{p:?}");
+        }
+    }
+}
+
+/// The faces of a cube, as numbers of its 8 corners.
+const CUBE_FACES: [[usize; 4]; 6] = [
+    [0, 2, 3, 1],
+    [4, 5, 7, 6],
+    [0, 1, 5, 4],
+    [2, 6, 7, 3],
+    [0, 4, 6, 2],
+    [1, 3, 7, 5],
+];
+
+fn cube(low: f64, high: f64) -> Vec<[f64; 3]> {
+    (0..8)
+        .map(|i| [0, 1, 2].map(|k| if i >> k & 1 == 0 { low } else { high }))
+        .collect()
+}
+
+#[test]
+fn bad_meshes_are_refused() {
+    let new = |points: &[[f64; 3]], faces: &[Vec<usize>]| Mesh::new(points, faces);
+    let points = cube(0.0, 1.0);
+    let with = |face: &[usize]| {
+        let mut faces: Vec<_> = CUBE_FACES.iter().map(|f| f.to_vec()).collect();
+        faces.push(face.to_vec());
+        faces
+    };
+    assert_eq!(new(&points, &[]), Err(ShapeError::NoFaces));
+    assert_eq!(new(&[], &with(&[])), Err(ShapeError::UnknownVertex(0)));
+    for (face, error) in [
+        (&[][..], ShapeError::TooFewFaceVertices(6)),
+        (&[0, 1], ShapeError::TooFewFaceVertices(6)),
+        (&[0, 1, 8], ShapeError::UnknownVertex(6)),
+        (&[0, 1, usize::MAX], ShapeError::UnknownVertex(6)),
+        // The same corners as face 0, from another start and backwards.
+        (&[1, 3, 2, 0], ShapeError::RepeatedFace(6)),
+        (&[0, 1, 2, 5], ShapeError::FaceNotFlat(6)),
+        (&[0, 3, 2, 1], ShapeError::SelfIntersectingFace(6)),
+        (&[0, 1, 3, 1, 2], ShapeError::SelfIntersectingFace(6)),
+    ] {
+        assert_eq!(new(&points, &with(face)), Err(error), "{face:?}");
+    }
+    let mut infinite = points.clone();
+    infinite[3][1] = f64::NAN;
+    assert_eq!(
+        Mesh::new(&infinite, &CUBE_FACES),
+        Err(ShapeError::InvalidVertex)
+    );
+    let line = [[0.0; 3], [1.0; 3], [2.0; 3]];
+    assert_eq!(Mesh::new(&line, &[[0, 1, 2]]), Err(ShapeError::FlatMesh));
+    let one_place = [[1.0; 3]; 3];
+    assert_eq!(
+        Mesh::new(&one_place, &[[0, 1, 2]]),
+        Err(ShapeError::FlatMesh)
+    );
+}
+
+#[test]
+fn an_open_mesh_has_a_surface_but_no_interior() {
+    let points = cube(0.0, 1.0);
+    let no_lid = Mesh::new(&points, &CUBE_FACES[..5]).unwrap();
+    assert_eq!(no_lid.check_interior(), Err(ShapeError::OpenMesh([1, 3])));
+    let surface = no_lid.sample_surface(1000, 7);
+    assert!(surface.iter().any(|p| p[2] == 1.0));
+    // Only the open side is empty.
+    assert!(!surface
+        .iter()
+        .any(|p| p[0] == 1.0 && p[1] % 1.0 != 0.0 && p[2] % 1.0 != 0.0));
+
+    // One flat face that is not convex.
+    let arrow = [
+        [0.0, 0.0, 2.0],
+        [4.0, 0.0, 2.0],
+        [1.0, 1.0, 2.0],
+        [0.0, 4.0, 2.0],
+    ];
+    let one_face = Mesh::new(&arrow, &[[0, 1, 2, 3]]).unwrap();
+    assert!(one_face.check_interior().is_err());
+    for [x, y, z] in one_face.sample_surface(1000, 7) {
+        assert!(z == 2.0 && (x + 3.0 * y <= 4.0 + 1e-9 || 3.0 * x + y <= 4.0 + 1e-9));
+    }
+}
+
+#[test]
+#[should_panic(expected = "the edge between vertices 1 and 3")]
+fn interior_points_of_an_open_mesh_panic() {
+    let mesh = Mesh::new(&cube(0.0, 1.0), &CUBE_FACES[..5]).unwrap();
+    mesh.sample_interior(1, 7);
+}
+
+#[test]
+fn a_corner_on_the_edge_of_a_neighbor_opens_a_mesh() {
+    // One side is cut in two, but its neighbors do not know the new corners.
+    let mut points = cube(0.0, 1.0);
+    points.extend([[1.0, 0.5, 0.0], [1.0, 0.5, 1.0]]);
+    let mut faces = CUBE_FACES[..5].to_vec();
+    faces.extend([[1, 8, 9, 5], [8, 3, 7, 9]]);
+    let mesh = Mesh::new(&points, &faces).unwrap();
+    assert_eq!(mesh.check_interior(), Err(ShapeError::OpenMesh([1, 3])));
+}
+
+#[test]
+fn closed_meshes_without_volume_have_no_interior() {
+    // Two layers at the same place. The square is cut in two ways.
+    let square = [[0.0; 3], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]];
+    let layers = [[0, 1, 2], [0, 2, 3], [0, 1, 3], [1, 2, 3]];
+    let mesh = Mesh::new(&square, &layers).unwrap();
+    assert_eq!(mesh.check_interior(), Err(ShapeError::NoVolume));
+    // Also when rounding gives it a very small volume.
+    let turned = square.map(|[x, y, _]| [0.8 * x + 0.1, y / 3.0, 0.6 * x + 0.7 * y]);
+    let mesh = Mesh::new(&turned, &layers).unwrap();
+    assert_eq!(mesh.check_interior(), Err(ShapeError::NoVolume));
+
+    // Two cubes at the same place, with other corners on the sides. All the
+    // space is crossed twice.
+    let mut points = cube(0.0, 1.0);
+    points.extend(cube(0.0, 1.0));
+    points.push([0.5, 0.5, 1.0]);
+    let mut faces: Vec<_> = CUBE_FACES.iter().map(|f| f.to_vec()).collect();
+    for side in CUBE_FACES {
+        let [a, b, c, d] = side.map(|i| i + 8);
+        // The same place, but cut into triangles.
+        faces.extend([vec![a, b, c], vec![a, c, d]]);
+    }
+    let mesh = Mesh::new(&points, &faces).unwrap();
+    assert_eq!(mesh.check_interior(), Err(ShapeError::NoVolume));
+}
+
+fn assert_same_solid(mesh: &Mesh) {
+    mesh.check_interior().unwrap();
+    assert_in_box(mesh, [0.0; 3], [1.0; 3]);
+    let points = mesh.sample_interior(50_000, 7);
+    for axis in 0..3 {
+        let mean = points.iter().map(|p| p[axis]).sum::<f64>() / 50_000.0;
+        assert!((mean - 0.5).abs() < 0.006, "{mean}");
+    }
+}
+
+#[test]
+fn faces_can_be_in_any_direction() {
+    let mut faces = CUBE_FACES;
+    faces[1].reverse();
+    faces[4].reverse();
+    assert_same_solid(&Mesh::new(&cube(0.0, 1.0), &faces).unwrap());
+}
+
+/// An STL file has 3 new vertices for each triangle, and often some triangles
+/// without an area.
+#[test]
+fn vertices_can_be_repeated_and_triangles_can_be_flat() {
+    let corners = cube(0.0, 1.0);
+    let mut points: Vec<_> = CUBE_FACES
+        .iter()
+        .flat_map(|&[a, b, c, d]| [a, b, c, a, c, d])
+        .map(|i| corners[i].map(|v| if v == 0.0 && i % 2 == 0 { -0.0 } else { v }))
+        .collect();
+    // All corners at one place, two at one place, and three on one line: this
+    // one fills the gap between a long edge and two short ones.
+    points.extend([[0.0; 3], [0.0; 3], [0.0; 3]]);
+    points.extend([[0.0; 3], [1.0; 3], [0.0; 3]]);
+    let count = points.len();
+    let faces: Vec<_> = (0..count / 3)
+        .map(|i| [3 * i, 3 * i + 1, 3 * i + 2])
+        .collect();
+    assert_same_solid(&Mesh::new(&points, &faces).unwrap());
+
+    let mut points = cube(0.0, 1.0);
+    points.extend([[1.0, 0.5, 0.0], [1.0, 0.5, 1.0]]);
+    let mut faces: Vec<_> = CUBE_FACES[..5].iter().map(|f| f.to_vec()).collect();
+    faces.extend([vec![1, 8, 9, 5], vec![8, 3, 7, 9]]);
+    faces.extend([vec![1, 3, 8], vec![5, 9, 7]]);
+    assert_same_solid(&Mesh::new(&points, &faces).unwrap());
+}
+
+#[test]
+fn faces_can_be_almost_flat() {
+    let mut points = cube(0.0, 1.0);
+    points[7][2] = 1.0 - 1e-7;
+    assert_same_solid(&Mesh::new(&points, &CUBE_FACES).unwrap());
+    points[7][2] = 1.0 - 1e-5;
+    assert_eq!(
+        Mesh::new(&points, &CUBE_FACES),
+        Err(ShapeError::FaceNotFlat(1))
+    );
+}
+
+#[test]
+fn meshes_can_be_huge_tiny_or_far_away() {
+    for (low, high) in [
+        (-1.7e308, 1.7e308),
+        (-1e-300, 1e-300),
+        (1e12, 1e12 + 1.0),
+        (-1e-3 - 1e6, -1e6),
+    ] {
+        let points = cube(low, high);
+        // The same cube, turned by an eighth of a turn around a vertical line.
+        let middle = low / 2.0 + high / 2.0;
+        let turned: Vec<_> = points
+            .iter()
+            .map(|[x, y, z]| {
+                let [u, v] = [x, y].map(|v| (v / 2.0 - middle / 2.0) * 0.7);
+                [middle + (u - v), middle + (u + v), *z]
+            })
+            .collect();
+        for points in [points, turned] {
+            let mesh = Mesh::new(&points, &CUBE_FACES).unwrap();
+            mesh.check_interior().unwrap();
+            assert_in_box(&mesh, [low; 3], [high; 3]);
+            assert_in_box(&Mesh::convex_hull(&points).unwrap(), [low; 3], [high; 3]);
+            let halves = mesh.sample_interior(10_000, 7);
+            let first = halves.iter().filter(|p| p[2] < middle).count();
+            assert!((4_800..=5_200).contains(&first), "{first}");
+        }
+    }
+}
+
+#[test]
+fn points_do_not_depend_on_threads_or_on_the_request_for_a_mesh() {
+    // Its sides are not along the axes, so some candidates are refused.
+    let points = [
+        [0.0, 0.0, 0.0],
+        [3.0, 1.0, 0.5],
+        [1.0, 3.0, 0.7],
+        [1.0, 1.0, 0.9],
+    ];
+    let faces = [[0, 1, 2], [0, 1, 3], [1, 2, 3], [2, 0, 3]];
+    let solid = Mesh::new(&points, &faces).unwrap();
+    let hull = Mesh::convex_hull(&points).unwrap();
+    for mesh in [solid, hull] {
+        let run = |threads| {
+            rayon::ThreadPoolBuilder::new()
+                .num_threads(threads)
+                .build()
+                .unwrap()
+                .install(|| {
+                    (
+                        mesh.sample_interior(50_000, 7),
+                        mesh.sample_surface(50_000, 7),
+                    )
+                })
+        };
+        let long = run(1);
+        assert_eq!(long, run(8));
+        for n in [1, 16_384, 16_385] {
+            assert_eq!(mesh.sample_interior(n, 7), long.0[..n]);
+        }
+    }
+}
+
+#[test]
+fn bad_points_for_a_hull_are_refused() {
+    let on_line: Vec<_> = (0..10).map(|i| [0.1 * f64::from(i); 3]).collect();
+    // A rotated plane, so the points are not exactly in one plane.
+    let in_plane: Vec<_> = (0..100)
+        .map(|i| {
+            let (x, y) = (f64::from(i % 10) / 7.0, f64::from(i / 10) / 7.0);
+            [0.8 * x + 5.0, y / 3.0, 0.6 * x + 0.7 * y]
+        })
+        .collect();
+    for points in [
+        vec![],
+        cube(0.0, 1.0)[..3].to_vec(),
+        vec![[1.0; 3]; 10],
+        on_line,
+        in_plane,
+    ] {
+        assert_eq!(Mesh::convex_hull(&points), Err(ShapeError::FlatHull));
+    }
+    let mut points = cube(0.0, 1.0);
+    points[2][2] = f64::INFINITY;
+    assert_eq!(Mesh::convex_hull(&points), Err(ShapeError::InvalidVertex));
+}
+
+#[test]
+fn hulls_can_be_almost_flat() {
+    for height in [1e-6, 1e-12] {
+        let points: Vec<_> = (0..200)
+            .map(|i| {
+                let [x, y] = [i % 10, i / 10 % 10].map(|v| f64::from(v) / 9.0);
+                [x, y, 0.3 + f64::from(i / 100) * height]
+            })
+            .collect();
+        let hull = Mesh::convex_hull(&points).unwrap();
+        hull.check_interior().unwrap();
+        assert_in_box(&hull, [0.0, 0.0, 0.3], [1.0, 1.0, 0.3 + height]);
+        // The large sides have half of the surface each.
+        let surface = hull.sample_surface(10_000, 7);
+        let low = surface.iter().filter(|p| p[2] < 0.3 + height / 2.0).count();
+        assert!((4_700..=5_300).contains(&low), "{low}");
+    }
+}
+
+#[test]
+fn a_hull_keeps_only_its_corners() {
+    let mut points = cube(0.0, 1.0);
+    points.insert(0, [0.5; 3]);
+    points.push([0.5, 0.5, 0.2]);
+    points.extend(cube(0.0, 1.0));
+    let hull = Mesh::convex_hull(&points).unwrap();
+    assert_eq!(hull.vertices(), cube(0.0, 1.0));
+    assert_eq!(hull.triangles().len(), 12);
+    assert_same_solid(&hull);
+}
+
+#[test]
+fn small_parts_can_be_far_from_each_other() {
+    for size in [1e-3, 1e-9] {
+        let points = [cube(0.0, size), cube(1.0, 1.0 + 2.0 * size)].concat();
+        let second = CUBE_FACES.map(|face| face.map(|i| i + 8));
+        let faces = [CUBE_FACES, second].concat();
+        let mesh = Mesh::new(&points, &faces).unwrap();
+        mesh.check_interior().unwrap();
+        for (points, share) in [
+            (mesh.sample_interior(50_000, 7), 1.0 / 9.0),
+            (mesh.sample_surface(50_000, 7), 1.0 / 5.0),
+        ] {
+            let in_first = |p: &&[f64; 3]| p.iter().all(|v| (0.0..=size).contains(v));
+            let first = points.iter().filter(in_first).count() as f64;
+            assert!((first / 50_000.0 - share).abs() < 0.008, "{first}");
+            assert!(points
+                .iter()
+                .filter(|p| !in_first(p))
+                .all(|p| p.iter().all(|v| (1.0..=1.0 + 2.0 * size).contains(v))));
         }
     }
 }

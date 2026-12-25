@@ -2,7 +2,7 @@ use ubiquitous_umbrella::{Shape, Tetrahedron};
 
 use crate::checks::{is_uniform, unit_points, N};
 
-const VERTICES: [[f64; 3]; 4] = [
+pub const VERTICES: [[f64; 3]; 4] = [
     [3.0, -7.0, 11.0],
     [8.0, -6.0, 11.5],
     [4.0, -4.5, 10.0],
@@ -41,7 +41,7 @@ fn shares(p: &[f64; 3]) -> [f64; 4] {
 
 /// (volume between the first vertex and this point, then the position in the
 /// slice: area between its first vertex and this point, position across)
-fn unit(p: &[f64; 3]) -> [f64; 3] {
+pub fn unit(p: &[f64; 3]) -> [f64; 3] {
     let [_, s, t, u] = shares(p);
     let slice = s + t + u;
     [slice.powi(3), ((t + u) / slice).powi(2), u / (t + u)]
@@ -49,7 +49,7 @@ fn unit(p: &[f64; 3]) -> [f64; 3] {
 
 /// Puts the 4 faces side by side in the unit square. Each face is as wide as
 /// its share of the surface.
-fn unroll(p: &[f64; 3]) -> [f64; 2] {
+pub fn unroll(p: &[f64; 3]) -> [f64; 2] {
     let shares = shares(p);
     let mut before = 0.0;
     let mut place = None;

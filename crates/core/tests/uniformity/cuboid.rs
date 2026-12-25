@@ -2,21 +2,21 @@ use ubiquitous_umbrella::{Cuboid, Shape};
 
 use crate::checks::{is_uniform, unit_points, N};
 
-const SIZE: [f64; 3] = [5.0, 0.8, 2.0];
-const CENTER: [f64; 3] = [3.0, -7.0, 11.0];
+pub const SIZE: [f64; 3] = [5.0, 0.8, 2.0];
+pub const CENTER: [f64; 3] = [3.0, -7.0, 11.0];
 
 fn cuboid() -> Cuboid {
     Cuboid::new(SIZE, CENTER).unwrap()
 }
 
 /// Position in the unit cube.
-fn unit(p: &[f64; 3]) -> [f64; 3] {
+pub fn unit(p: &[f64; 3]) -> [f64; 3] {
     [0, 1, 2].map(|i| (p[i] - CENTER[i]) / SIZE[i] + 0.5)
 }
 
 /// Puts the 6 faces side by side in the unit square. Each face is as wide as
 /// its share of the surface.
-fn unroll(p: &[f64; 3]) -> [f64; 2] {
+pub fn unroll(p: &[f64; 3]) -> [f64; 2] {
     let u = unit(p);
     let mut before = 0.0;
     let mut place = None;

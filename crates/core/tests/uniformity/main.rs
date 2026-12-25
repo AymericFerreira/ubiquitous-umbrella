@@ -10,6 +10,7 @@ mod cuboid;
 mod cylinder;
 mod disk;
 mod ellipsoid;
+mod mesh;
 mod polygon;
 mod rectangle;
 mod sphere;

@@ -19,7 +19,20 @@ const SURFACE_STREAMS: u64 = 1 << 63;
 /// number of random numbers. Then the numbers of point `i` are at a known
 /// place, and a GPU can compute each point alone.
 pub trait Shape<const D: usize>: Sync {
+    /// Tells if the shape has an interior.
+    ///
+    /// Only a [`Mesh`](crate::Mesh) can have none, for example when it is
+    /// open. Then the error gives the reason, and asking for interior points
+    /// panics. All the other shapes always have an interior.
+    fn check_interior(&self) -> Result<(), ShapeError> {
+        Ok(())
+    }
+
     /// Returns one uniform point inside the shape.
+    ///
+    /// # Panics
+    ///
+    /// Panics if [`Shape::check_interior`] gives an error.
     fn interior_point(&self, random: &mut Uniform) -> [f64; D];
 
     /// Returns one uniform point on the boundary of the shape.
@@ -159,11 +172,38 @@ pub enum ShapeError {
     /// The outline of a polygon crosses or touches itself, or repeats a
     /// vertex.
     SelfIntersectingPolygon,
+    /// A hole of a polygon is not inside the outline.
+    HoleOutside,
+    /// Two holes of a polygon touch or overlap, or a hole touches the outline.
+    TouchingHoles,
+    /// A mesh has no faces.
+    NoFaces,
+    /// This face of a mesh has fewer than 3 vertices. Faces are counted
+    /// from 0.
+    TooFewFaceVertices(usize),
+    /// This face of a mesh uses a vertex number that does not exist.
+    UnknownVertex(usize),
+    /// This face of a mesh has the same vertices as another face.
+    RepeatedFace(usize),
+    /// The vertices of this face of a mesh are not in one plane.
+    FaceNotFlat(usize),
+    /// The outline of this face of a mesh crosses or touches itself.
+    SelfIntersectingFace(usize),
+    /// The area of all the faces of a mesh is zero.
+    FlatMesh,
+    /// A mesh has no interior, because it is not closed. The edge between
+    /// these two vertices belongs to an odd number of faces.
+    OpenMesh([usize; 2]),
+    /// A closed mesh holds no volume, or it is too thin for its size.
+    NoVolume,
+    /// The points for a convex hull are in one plane, or there are fewer
+    /// than 4.
+    FlatHull,
 }
 
 impl fmt::Display for ShapeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
+        let text = match self {
             Self::InvalidRadius => "radius must be a finite number greater than 0",
             Self::InvalidRadii => "radii must contain only finite numbers greater than 0",
             Self::MinorRadiusTooLarge => {
@@ -182,7 +222,52 @@ impl fmt::Display for ShapeError {
             Self::SelfIntersectingPolygon => {
                 "the outline of a polygon must not cross or touch itself, or repeat a vertex"
             }
-        })
+            Self::HoleOutside => "each hole of a polygon must be inside its outline",
+            Self::TouchingHoles => {
+                "the holes of a polygon must not touch or overlap each other, or touch the outline"
+            }
+            Self::NoFaces => "a mesh must have at least one face",
+            Self::TooFewFaceVertices(face) => {
+                return write!(f, "face {face} of the mesh must have at least 3 vertices")
+            }
+            Self::UnknownVertex(face) => {
+                return write!(
+                    f,
+                    "face {face} of the mesh uses a vertex that does not exist"
+                )
+            }
+            Self::RepeatedFace(face) => {
+                return write!(
+                    f,
+                    "face {face} of the mesh has the same vertices as another face"
+                )
+            }
+            Self::FaceNotFlat(face) => {
+                return write!(
+                    f,
+                    "face {face} of the mesh is not flat: cut it into triangles"
+                )
+            }
+            Self::SelfIntersectingFace(face) => {
+                return write!(
+                    f,
+                    "the outline of face {face} of the mesh must not cross or touch itself"
+                )
+            }
+            Self::FlatMesh => "the total area of the faces of a mesh must not be zero",
+            Self::OpenMesh([from, to]) => {
+                return write!(
+                    f,
+                    "the mesh is not closed, so it has no interior: the edge between vertices \
+                     {from} and {to} must belong to 2 faces, or to another even number of faces"
+                )
+            }
+            Self::NoVolume => "the mesh holds no volume, or it is too thin for its size",
+            Self::FlatHull => {
+                "a convex hull needs at least 4 points, and they must not all be in one plane"
+            }
+        };
+        f.write_str(text)
     }
 }
 

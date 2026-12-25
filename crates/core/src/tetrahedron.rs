@@ -1,7 +1,9 @@
 use robust::{orient3d, Coord3D};
 
 use crate::{
-    flat::{extent, mix, pick, scale, to_limits, triangle_area, triangle_point, THINNEST},
+    flat::{
+        extent, pick, scale, tetrahedron_point, to_limits, triangle_area, triangle_point, THINNEST,
+    },
     shape::check_vertices,
     Shape, ShapeError, Uniform,
 };
@@ -56,17 +58,9 @@ impl Tetrahedron {
 }
 
 impl Shape<3> for Tetrahedron {
-    /// Three uniform cuts split a line of length 1 into 4 gaps. The gaps are
-    /// uniform among all sets of 4 shares with a sum of 1. So they are the
-    /// shares of the 4 vertices.
     #[inline]
     fn interior_point(&self, random: &mut Uniform) -> [f64; 3] {
-        let (x, y, z) = (random.unit(), random.unit(), random.unit());
-        let low = x.min(y).min(z);
-        let middle = x.min(y).max(x.max(y).min(z));
-        let high = x.max(y).max(z);
-        let [a, b, c, d] = self.vertices;
-        mix(a, [b, c, d], [low, middle - low, high - middle])
+        tetrahedron_point(self.vertices, random)
     }
 
     /// Large faces must get more points than small faces.
