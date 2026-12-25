@@ -2163,6 +2163,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ubiquitous-umbrella-c"
+version = "0.1.0"
+dependencies = [
+ "rayon",
+ "ubiquitous-umbrella",
+]
+
+[[package]]
 name = "ubiquitous-umbrella-gpu"
 version = "0.1.0"
 dependencies = [

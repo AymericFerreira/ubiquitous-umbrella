@@ -1,0 +1,18 @@
+[package]
+name = "ubiquitous-umbrella-c"
+description = "C API of ubiquitous-umbrella, for other languages"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "ubiquitous_umbrella_c"
+crate-type = ["staticlib", "cdylib"]
+doctest = false
+
+[dependencies]
+rayon = "1"
+ubiquitous-umbrella = { path = "../core" }

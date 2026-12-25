@@ -38,6 +38,27 @@ pub trait Shape<const D: usize>: Sync {
         });
     }
 
+    /// Same points as [`Shape::fill_interior`], stored column by column: first
+    /// all the x, then all the y, and so on. R and MATLAB store tables this way.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the length of `out` is not a multiple of `D`.
+    fn fill_interior_columns(&self, out: &mut [f64], seed: u64) {
+        fill_columns(out, seed, 0, |random| self.interior_point(random));
+    }
+
+    /// Same points as [`Shape::fill_surface`], stored column by column.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the length of `out` is not a multiple of `D`.
+    fn fill_surface_columns(&self, out: &mut [f64], seed: u64) {
+        fill_columns(out, seed, SURFACE_STREAMS, |random| {
+            self.surface_point(random)
+        });
+    }
+
     /// Returns `n` uniform points inside the shape.
     fn sample_interior(&self, n: usize, seed: u64) -> Vec<[f64; D]> {
         let mut out = vec![[0.0; D]; n];
@@ -70,6 +91,42 @@ fn fill<const D: usize>(
         fill_block((0, out));
     } else {
         out.par_chunks_mut(BLOCK).enumerate().for_each(fill_block);
+    }
+}
+
+fn fill_columns<const D: usize>(
+    out: &mut [f64],
+    seed: u64,
+    first_stream: u64,
+    point: impl Fn(&mut Uniform) -> [f64; D] + Sync,
+) {
+    assert!(
+        out.len().is_multiple_of(D),
+        "the length must be a multiple of {D}"
+    );
+    let n = out.len() / D;
+    if n == 0 {
+        return;
+    }
+    // Block i has one part in each column.
+    let mut columns = out.chunks_mut(n).map(|column| column.chunks_mut(BLOCK));
+    let mut columns: [_; D] = std::array::from_fn(|_| columns.next().unwrap());
+    let mut blocks: Vec<[&mut [f64]; D]> = (0..n.div_ceil(BLOCK))
+        .map(|_| std::array::from_fn(|axis| columns[axis].next().unwrap()))
+        .collect();
+    let fill_block = |(index, block): (usize, &mut [&mut [f64]; D])| {
+        let mut random = Uniform::new(seed, first_stream + index as u64);
+        for i in 0..block[0].len() {
+            let p = point(&mut random);
+            for (column, value) in block.iter_mut().zip(p) {
+                column[i] = value;
+            }
+        }
+    };
+    if blocks.len() == 1 {
+        fill_block((0, &mut blocks[0]));
+    } else {
+        blocks.par_iter_mut().enumerate().for_each(fill_block);
     }
 }
 

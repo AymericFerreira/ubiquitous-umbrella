@@ -1,6 +1,6 @@
 use ubiquitous_umbrella::{
     Capsule, Cone, Cuboid, Cylinder, Disk, Ellipsoid, Polygon, Rectangle, Shape, ShapeError,
-    Sphere, Tetrahedron, Torus, Triangle, Triangle3D,
+    Sphere, Tetrahedron, Torus, Triangle, Triangle3D, BLOCK,
 };
 
 fn sphere() -> Sphere {
@@ -406,4 +406,23 @@ fn a_level_3d_triangle_gives_level_points() {
     let vertices = [[0.1, 0.0, level], [1.0, 0.0, level], [0.0, 1.0, level]];
     let triangle = Triangle3D::new(vertices).unwrap();
     assert_in_box(&triangle, [0.0, 0.0, level], [1.0, 1.0, level]);
+}
+
+#[test]
+fn columns_hold_the_same_points() {
+    let sphere = Sphere::new(2.0, [1.0, 2.0, 3.0]).unwrap();
+    for n in [0, 1, BLOCK, BLOCK + 1, 3 * BLOCK + 5] {
+        let mut inside = vec![0.0; 3 * n];
+        let mut surface = vec![0.0; 3 * n];
+        sphere.fill_interior_columns(&mut inside, 7);
+        sphere.fill_surface_columns(&mut surface, 7);
+        for (columns, points) in [
+            (inside, sphere.sample_interior(n, 7)),
+            (surface, sphere.sample_surface(n, 7)),
+        ] {
+            for (i, point) in points.iter().enumerate() {
+                assert_eq!([columns[i], columns[n + i], columns[2 * n + i]], *point);
+            }
+        }
+    }
 }
