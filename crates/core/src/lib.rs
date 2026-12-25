@@ -10,6 +10,7 @@
 //! ```
 
 mod capsule;
+mod check;
 mod cone;
 mod cuboid;
 mod cylinder;
@@ -31,6 +32,7 @@ mod triangle;
 mod triangle3d;
 
 pub use capsule::Capsule;
+pub use check::{check_points, CheckError, Part, Region, Report, Verdict, FEWEST_POINTS};
 pub use cone::Cone;
 pub use cuboid::Cuboid;
 pub use cylinder::Cylinder;
