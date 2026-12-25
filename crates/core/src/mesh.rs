@@ -46,7 +46,7 @@ pub struct Mesh {
     /// Share of the surface taken by each triangle and the ones before it.
     triangle_limits: Vec<f64>,
     /// The test for the triangles that are only partly on the surface.
-    hidden: Option<Hidden>,
+    hidden: Option<Box<Hidden>>,
     interior: Result<Interior, ShapeError>,
 }
 
@@ -74,17 +74,17 @@ enum Interior {
     /// the share of the volume of each one and the ones before it.
     Convex([f64; 3], Vec<f64>),
     /// Boxes around any other mesh. They hold points divided by a number.
-    Boxes(Solid, f64),
+    Boxes(Box<Solid>, f64),
     /// Exact pieces of a thin mesh. They also hold points divided by a number.
-    Pieces(Pieces, f64),
+    Pieces(Box<Pieces>, f64),
 }
 
 impl Interior {
     /// The triangles must be closed, and divided by `power`.
     fn of(triangles: &[[[f64; 3]; 3]], rule: Rule, power: f64) -> Result<Self, ShapeError> {
         Ok(match Filled::new(triangles, rule)? {
-            Filled::Boxes(solid) => Self::Boxes(solid, power),
-            Filled::Pieces(pieces) => Self::Pieces(pieces, power),
+            Filled::Boxes(solid) => Self::Boxes(Box::new(solid), power),
+            Filled::Pieces(pieces) => Self::Pieces(Box::new(pieces), power),
         })
     }
 }
@@ -296,7 +296,7 @@ impl Mesh {
             {
                 return Err(ShapeError::NoVolume);
             }
-            mesh.hidden = Some(hidden);
+            mesh.hidden = Some(Box::new(hidden));
         }
         Ok(mesh)
     }
@@ -365,6 +365,30 @@ impl Mesh {
         let triangle = pick(&self.triangle_limits, random);
         let point = triangle_point(self.triangles[triangle], random);
         (!hidden.holds(triangle, point)).then_some(point)
+    }
+
+    /// Returns a number that is not larger than the volume, and one that is not
+    /// smaller, apart from rounding. They are the same for a convex hull and for
+    /// a thin mesh that was cut into pieces.
+    ///
+    /// The methods that will give the size of a shape need it.
+    #[allow(dead_code)]
+    pub(crate) fn volume_bounds(&self) -> Result<[f64; 2], ShapeError> {
+        let (bounds, power) = match &self.interior {
+            Ok(Interior::Convex(top, _)) => {
+                let mut corners = self.triangles.as_flattened().to_vec();
+                corners.push(*top);
+                let power = scale(&mut corners);
+                let top = corners[corners.len() - 1];
+                let (triangles, _) = corners.as_chunks::<3>();
+                let six_volumes = triangles.iter().map(|t| height(*t, top).abs());
+                ([six_volumes.sum::<f64>() / 6.0; 2], power)
+            }
+            Ok(Interior::Boxes(solid, power)) => (solid.volume_bounds(), *power),
+            Ok(Interior::Pieces(pieces, power)) => ([pieces.volume(); 2], *power),
+            Err(error) => return Err(*error),
+        };
+        Ok(bounds.map(|volume| volume * power * power * power))
     }
 
     /// The vertices, in the order that was given. For a convex hull, only
@@ -581,5 +605,39 @@ fn keep_direction(face: &[usize], triangles: &mut [[usize; 3]]) {
         for triangle in triangles {
             triangle.swap(1, 2);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_volume_is_between_its_bounds() {
+        let tetrahedron = |low: f64, size: f64| {
+            let far = low + size;
+            [[low; 3], [far, low, low], [low, far, low], [low, low, far]]
+        };
+        let faces = [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]];
+        let points = tetrahedron(5.0, 6.0);
+        let is_close = |value: f64, expected: f64| (value / expected - 1.0).abs() < 1e-9;
+
+        let [low, high] = Mesh::convex_hull(&points).unwrap().volume_bounds().unwrap();
+        assert!(low == high && is_close(low, 36.0));
+        let [low, high] = Mesh::new(&points, &faces).unwrap().volume_bounds().unwrap();
+        assert!(30.0 < low && low < 36.0 && 36.0 < high && high < 42.0);
+
+        // A thin wall, between two tetrahedra with the same corner angles.
+        let inner = tetrahedron(5.0 + 1e-6, 6.0 - 1e-5);
+        let points = [points, inner].concat();
+        let hollow = [faces, faces.map(|f| f.map(|i| i + 4))].concat();
+        let mesh = Mesh::new(&points, &hollow).unwrap();
+        let [low, high] = mesh.volume_bounds().unwrap();
+        // The difference of two cubes, without the loss of digits.
+        let expected = (3.0 * 36.0 * 1e-5 - 3.0 * 6.0 * 1e-10 + 1e-15) / 6.0;
+        assert!(low == high && is_close(low, expected), "{low} {expected}");
+
+        let open = Mesh::new(&points, &faces[..3]).unwrap();
+        assert!(open.volume_bounds().is_err());
     }
 }

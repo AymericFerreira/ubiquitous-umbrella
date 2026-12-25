@@ -156,18 +156,6 @@ impl Filled {
         }
         Ok(Self::Boxes(solid))
     }
-
-    /// Returns a number that is not larger than the volume, and one that is
-    /// not smaller. For exact pieces they are the same.
-    ///
-    /// The methods that will give the size of a shape need it.
-    #[allow(dead_code)]
-    pub(crate) fn volume_bounds(&self) -> [f64; 2] {
-        match self {
-            Self::Boxes(solid) => solid.volume_bounds(),
-            Self::Pieces(pieces) => [pieces.volume(); 2],
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -220,7 +208,8 @@ impl Solid {
         })
     }
 
-    /// Slabs without a test are inside. The others are partly inside.
+    /// Returns a number that is not larger than the volume, and one that is not
+    /// smaller. Slabs without a test are inside. The others are partly inside.
     pub(crate) fn volume_bounds(&self) -> [f64; 2] {
         self.slabs.iter().fold([0.0; 2], |[low, high], slab| {
             let volume = slab.volume();
