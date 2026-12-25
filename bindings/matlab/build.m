@@ -13,12 +13,12 @@ function build()
     % Octave for Windows has the GCC compiler.
     options = ' --target x86_64-pc-windows-gnu';
     library = fullfile(target, 'x86_64-pc-windows-gnu', 'release', 'libubiquitous_umbrella_c.a');
-    system_libraries = {'-lws2_32', '-luserenv', '-lbcrypt', '-lntdll', '-ladvapi32'};
+    system_libraries = {'-lws2_32', '-luserenv', '-lbcrypt', '-lntdll', '-ladvapi32', '-lsynchronization'};
   elseif ispc
     % MATLAB with the Microsoft compiler.
     library = fullfile(target, 'release', 'ubiquitous_umbrella_c.lib');
     system_libraries = {['LINKLIBS=$LINKLIBS' ...
-      ' ws2_32.lib userenv.lib bcrypt.lib ntdll.lib advapi32.lib']};
+      ' ws2_32.lib userenv.lib bcrypt.lib ntdll.lib advapi32.lib synchronization.lib']};
   end
 
   command = sprintf(['cargo rustc --release --locked --lib --crate-type staticlib' ...
