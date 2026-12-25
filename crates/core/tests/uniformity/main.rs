@@ -13,6 +13,7 @@ mod ellipsoid;
 mod mesh;
 mod polygon;
 mod rectangle;
+mod repair;
 mod sphere;
 mod tetrahedron;
 mod thin;

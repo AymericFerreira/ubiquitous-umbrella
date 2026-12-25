@@ -11,7 +11,7 @@ pub type Points = Vec<[f64; 3]>;
 pub type Faces = Vec<Vec<usize>>;
 
 /// Boxes along the axes that do not overlap: their lowest and highest corners.
-type Boxes = &'static [([f64; 3], [f64; 3])];
+pub type Boxes = &'static [([f64; 3], [f64; 3])];
 
 const L_SHAPE: Boxes = &[
     ([0.0, 0.0, 0.0], [3.0, 1.0, 0.7]),
@@ -117,7 +117,7 @@ fn cavity_mesh() -> (Points, Faces) {
 }
 
 /// (volume in the boxes before the point, position across the box in y and z)
-fn unit(p: &[f64; 3], boxes: Boxes) -> [f64; 3] {
+pub fn unit(p: &[f64; 3], boxes: Boxes) -> [f64; 3] {
     let volume =
         |(low, high): &([f64; 3], [f64; 3])| -> f64 { (0..3).map(|i| high[i] - low[i]).product() };
     let mut before = 0.0;
@@ -136,7 +136,7 @@ fn unit(p: &[f64; 3], boxes: Boxes) -> [f64; 3] {
 
 /// Puts all the faces of the mesh side by side in the unit square, without
 /// using the triangles of the mesh.
-fn unroll(p: &[f64; 3], rectangles: &[[[f64; 3]; 3]]) -> [f64; 2] {
+pub fn unroll(p: &[f64; 3], rectangles: &[[[f64; 3]; 3]]) -> [f64; 2] {
     let mut before = 0.0;
     let mut place = None;
     for [corner, first, second] in rectangles {

@@ -72,7 +72,6 @@ pub(crate) enum Rule {
     Odd,
     /// Inside when the count is not 0. The faces of each part must all point
     /// to the same side of it.
-    #[allow(dead_code)]
     NotZero,
 }
 
