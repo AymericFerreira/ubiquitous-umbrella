@@ -76,77 +76,127 @@ theorem IsUniform.chance (h : IsUniform μ S P F) {A : Set E} (hA : MeasurableSe
 
 end Uniform
 
+/-- The shape can move: adding a center to the formula moves the uniform law to the moved shape. -/
+theorem IsUniform.shift {Ω E : Type*} [MeasurableSpace Ω] [MeasurableSpace E] [AddCommGroup E]
+    [MeasurableAdd E] {μ : Measure E} {S : Set E} {P : Measure Ω} {F : Ω → E}
+    (h : IsUniform μ S P F) (c : E) (hμ : MeasurePreserving (fun x => c + x) μ μ) :
+    IsUniform μ {p | p - c ∈ S} P (fun ω => c + F ω) := by
+  have hemb : MeasurableEmbedding fun x : E => c + x := measurableEmbedding_addLeft c
+  have hS : S = (fun x => c + x) ⁻¹' {p | p - c ∈ S} := by ext x; simp
+  have hsize : μ {p | p - c ∈ S} = μ S := by
+    conv_rhs => rw [hS]
+    rw [hμ.measure_preimage_emb hemb]
+  refine ⟨hμ.measurable.comp h.measurable, ?_⟩
+  have := (hμ.restrict_preimage_emb hemb {p | p - c ∈ S}).map_eq
+  rw [← hS] at this
+  rw [hsize, ← this, ← Measure.map_smul _ hμ.measurable.aemeasurable, ← h.law,
+    Measure.map_map hμ.measurable h.measurable]
+  rfl
+
+/-- Sets that differ by a set of size 0 have the same uniform law. -/
+theorem IsUniform.congr_set {Ω E : Type*} [MeasurableSpace Ω] [MeasurableSpace E]
+    {μ : Measure E} {S T : Set E} {P : Measure Ω} {F : Ω → E}
+    (h : IsUniform μ S P F) (hST : S =ᵐ[μ] T) : IsUniform μ T P F :=
+  ⟨h.measurable, by rw [h.law, measure_congr hST, Measure.restrict_congr_set hST]⟩
+
+/-- The order of the random numbers does not matter. -/
+theorem IsUniform.comp_numbers {Ω Ω' E : Type*} [MeasurableSpace Ω] [MeasurableSpace Ω']
+    [MeasurableSpace E] {μ : Measure E} {S : Set E} {P : Measure Ω} {P' : Measure Ω'} {F : Ω → E}
+    (h : IsUniform μ S P F) {e : Ω' → Ω} (he : MeasurePreserving e P' P) :
+    IsUniform μ S P' (F ∘ e) :=
+  ⟨h.measurable.comp he.measurable, by
+    rw [← Measure.map_map h.measurable he.measurable, he.map_eq, h.law]⟩
+
+theorem IsUniform.congr_fun {Ω E : Type*} [MeasurableSpace Ω] [MeasurableSpace E] {μ : Measure E}
+    {S : Set E} {P : Measure Ω} {F F' : Ω → E} (h : IsUniform μ S P F) (e : ∀ x, F x = F' x) :
+    IsUniform μ S P F' := (funext e : F = F') ▸ h
+
 /-- `Carries F μ c ν`: the function `F` turns the measure `μ` into `c` times the measure `ν`.
 The proofs are chains of such steps. -/
 structure Carries {α β : Type*} [MeasurableSpace α] [MeasurableSpace β]
-    (F : α → β) (μ : Measure α) (c : ℝ≥0∞) (ν : Measure β) : Prop where
+    (F : α → β) (μ : Measure α) (c : ℝ) (ν : Measure β) : Prop where
   measurable : Measurable F
-  map_eq : Measure.map F μ = c • ν
+  nonneg : 0 ≤ c
+  map_eq : Measure.map F μ = ENNReal.ofReal c • ν
 
 namespace Carries
 
 variable {α β γ δ : Type*} [MeasurableSpace α] [MeasurableSpace β] [MeasurableSpace γ]
   [MeasurableSpace δ] {F : α → β} {G : β → γ} {μ : Measure α} {ν : Measure β} {ρ : Measure γ}
-  {c d : ℝ≥0∞}
+  {c d : ℝ}
 
 theorem comp (hG : Carries G ν d ρ) (hF : Carries F μ c ν) : Carries (G ∘ F) μ (c * d) ρ where
   measurable := hG.measurable.comp hF.measurable
+  nonneg := mul_nonneg hF.nonneg hG.nonneg
   map_eq := by
     rw [← Measure.map_map hG.measurable hF.measurable, hF.map_eq, Measure.map_smul _
-      hG.measurable.aemeasurable, hG.map_eq, smul_smul]
+      hG.measurable.aemeasurable, hG.map_eq, smul_smul, ENNReal.ofReal_mul hF.nonneg]
 
 theorem of_measurePreserving (h : MeasurePreserving F μ ν) : Carries F μ 1 ν :=
-  ⟨h.measurable, by rw [h.map_eq, one_smul]⟩
+  ⟨h.measurable, zero_le_one, by rw [h.map_eq, ENNReal.ofReal_one, one_smul]⟩
 
 theorem restrict (h : Carries F μ c ν) {T : Set β} (hT : MeasurableSet T) :
     Carries F (μ.restrict (F ⁻¹' T)) c (ν.restrict T) :=
-  ⟨h.measurable, by rw [← Measure.restrict_map h.measurable hT, h.map_eq, Measure.restrict_smul]⟩
+  ⟨h.measurable, h.nonneg,
+    by rw [← Measure.restrict_map h.measurable hT, h.map_eq, Measure.restrict_smul]⟩
 
 theorem prod {F' : γ → δ} {μ' : Measure γ} {ν' : Measure δ} [SFinite μ] [SFinite μ'] [SFinite ν]
     [SFinite ν'] (h : Carries F μ c ν) (h' : Carries F' μ' d ν') :
     Carries (Prod.map F F') (μ.prod μ') (c * d) (ν.prod ν') where
   measurable := h.measurable.prodMap h'.measurable
+  nonneg := mul_nonneg h.nonneg h'.nonneg
   map_eq := by
     rw [← Measure.map_prod_map _ _ h.measurable h'.measurable, h.map_eq, h'.map_eq,
-      Measure.prod_smul_left, Measure.prod_smul_right, smul_smul]
+      Measure.prod_smul_left, Measure.prod_smul_right, smul_smul, ENNReal.ofReal_mul h.nonneg]
 
 theorem congr_target {ν' : Measure β} (h : Carries F μ c ν) (e : ν = ν') : Carries F μ c ν' := e ▸ h
 
 theorem congr_source {μ' : Measure α} (h : Carries F μ c ν) (e : μ = μ') : Carries F μ' c ν := e ▸ h
 
+theorem congr_const (h : Carries F μ c ν) (e : c = d) : Carries F μ d ν := e ▸ h
+
+theorem congr_fun {F' : α → β} (h : Carries F μ c ν) (e : ∀ x, F x = F' x) : Carries F' μ c ν :=
+  (funext e : F = F') ▸ h
+
 theorem isUniform [IsProbabilityMeasure μ] {S : Set β} (h : Carries F μ c (ν.restrict S)) :
     IsUniform ν S μ F := .of_smul h.measurable h.map_eq
+
+/-- A step with a density `J` instead of a constant. -/
+theorem of_density {J : α → ℝ} {j : ℝ} {U : Set α} (hU : MeasurableSet U) (hF : Measurable F)
+    (h : Measure.map F ((μ.restrict U).withDensity fun x => ENNReal.ofReal (J x)) = ν)
+    (hj : 0 < j) (hJ : ∀ x ∈ U, J x = j) : Carries F (μ.restrict U) j⁻¹ ν := by
+  refine ⟨hF, by positivity, ?_⟩
+  have h2 : (μ.restrict U).withDensity (fun x => ENNReal.ofReal (J x))
+      = ENNReal.ofReal j • μ.restrict U := by
+    rw [← withDensity_const]
+    refine withDensity_congr_ae ?_
+    filter_upwards [ae_restrict_mem hU] with x hx
+    rw [hJ x hx]
+  rw [h2, Measure.map_smul _ hF.aemeasurable] at h
+  rw [← h, smul_smul, ENNReal.ofReal_inv_of_pos hj,
+    ENNReal.inv_mul_cancel (by simpa using hj) ENNReal.ofReal_ne_top, one_smul]
 
 /-- A formula with a constant Jacobian. -/
 theorem of_jacobian {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [FiniteDimensional ℝ E]
     [MeasurableSpace E] [BorelSpace E] {m : Measure E} [m.IsAddHaarMeasure] {f : E → E}
     {f' : E → E →L[ℝ] E} {U : Set E} {j : ℝ} (hU : MeasurableSet U) (hf : Measurable f)
-    (hd : ∀ x ∈ U, HasFDerivAt f (f' x) x) (hi : InjOn f U) (hj : 0 < j)
+    (hd : ∀ x ∈ U, HasStrictFDerivAt f (f' x) x) (hi : InjOn f U) (hj : 0 < j)
     (hdet : ∀ x ∈ U, |(f' x).det| = j) :
-    Carries f (m.restrict U) (ENNReal.ofReal j)⁻¹ (m.restrict (f '' U)) := by
-  refine ⟨hf, ?_⟩
-  have h := map_withDensity_abs_det_fderiv_eq_addHaar m hU.nullMeasurableSet
-    (fun x hx => (hd x hx).hasFDerivWithinAt) hi
-  have h2 : (m.restrict U).withDensity (fun x => ENNReal.ofReal |(f' x).det|)
-      = ENNReal.ofReal j • m.restrict U := by
-    rw [← withDensity_const]
-    refine withDensity_congr_ae ?_
-    filter_upwards [ae_restrict_mem hU] with x hx
-    rw [hdet x hx]
-  rw [h2, Measure.map_smul _ hf.aemeasurable] at h
-  rw [← h, smul_smul, ENNReal.inv_mul_cancel (by simpa using hj) ENNReal.ofReal_ne_top, one_smul]
+    Carries f (m.restrict U) j⁻¹ (m.restrict (f '' U)) :=
+  of_density hU hf (map_withDensity_abs_det_fderiv_eq_addHaar m hU.nullMeasurableSet
+    (fun x hx => (hd x hx).hasFDerivAt.hasFDerivWithinAt) hi) hj hdet
 
 end Carries
 
 /-- Moving and stretching one uniform number: `a + b * u` is uniform from `a` to `a + b`. -/
 theorem carries_line (a : ℝ) {b : ℝ} (hb : 0 < b) :
-    Carries (fun u => a + b * u) unit (ENNReal.ofReal b)⁻¹ (volume.restrict (Icc a (a + b))) := by
-  have h : Carries (fun u : ℝ => a + b * u) volume (ENNReal.ofReal b)⁻¹ volume := by
-    refine ⟨by fun_prop, ?_⟩
+    Carries (fun u => a + b * u) unit b⁻¹ (volume.restrict (Icc a (a + b))) := by
+  have h : Carries (fun u : ℝ => a + b * u) volume b⁻¹ volume := by
+    refine ⟨by fun_prop, by positivity, ?_⟩
     have h1 : (fun u : ℝ => a + b * u) = (fun x => a + x) ∘ (fun u => b * u) := rfl
     rw [h1, ← Measure.map_map (by fun_prop) (by fun_prop), Real.map_volume_mul_left hb.ne',
       Measure.map_smul _ (by fun_prop), (measurePreserving_add_left volume a).map_eq, abs_inv,
-      abs_of_pos hb, ENNReal.ofReal_inv_of_pos hb]
+      abs_of_pos hb]
   refine ((h.restrict (measurableSet_Ico (a := a) (b := a + b))).congr_source ?_).congr_target
     (restrict_Ico_eq_restrict_Icc)
   congr 1
@@ -163,6 +213,12 @@ def point2 (p : ℝ × ℝ) : E2 := !₂[p.1, p.2]
 
 /-- A point of the space from its three coordinates. -/
 def point3 (p : ℝ × ℝ × ℝ) : E3 := !₂[p.1, p.2.1, p.2.2]
+
+@[simp] theorem point2_zero (p : ℝ × ℝ) : point2 p 0 = p.1 := rfl
+@[simp] theorem point2_one (p : ℝ × ℝ) : point2 p 1 = p.2 := rfl
+@[simp] theorem point3_zero (p : ℝ × ℝ × ℝ) : point3 p 0 = p.1 := rfl
+@[simp] theorem point3_one (p : ℝ × ℝ × ℝ) : point3 p 1 = p.2.1 := rfl
+@[simp] theorem point3_two (p : ℝ × ℝ × ℝ) : point3 p 2 = p.2.2 := rfl
 
 theorem point2_preserving : MeasurePreserving point2 volume volume :=
   (PiLp.volume_preserving_toLp (Fin 2)).comp (volume_preserving_finTwoArrow ℝ).symm
