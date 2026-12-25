@@ -117,13 +117,19 @@ pub(crate) fn to_limits(sizes: &mut [f64]) {
 /// Picks a part. Large parts are picked more often than small parts.
 #[inline]
 pub(crate) fn pick(limits: &[f64], random: &mut Uniform) -> usize {
-    // The last limit is exactly 1 and `pick` is smaller, so a part is found.
-    let pick = random.unit();
-    limits.partition_point(|limit| *limit <= pick)
+    part_at(limits, random.unit())
+}
+
+/// Returns the part that a random number from 0 to 1 picks.
+#[inline(always)]
+pub(crate) fn part_at(limits: &[f64], number: f64) -> usize {
+    // The last limit is exactly 1 and the number is smaller, so a part is
+    // found.
+    limits.partition_point(|limit| *limit <= number)
 }
 
 /// Returns `origin` plus a share of the way to each of the other vertices.
-#[inline]
+#[inline(always)]
 pub(crate) fn mix<const D: usize, const N: usize>(
     origin: [f64; D],
     others: [[f64; D]; N],
@@ -146,14 +152,18 @@ pub(crate) fn mix<const D: usize, const N: usize>(
 /// Returns a uniform point in a triangle, like the 2D `Triangle` does.
 #[inline]
 pub(crate) fn triangle_point<const D: usize>(
-    [a, b, c]: [[f64; D]; 3],
+    triangle: [[f64; D]; 3],
     random: &mut Uniform,
 ) -> [f64; D] {
-    let (mut s, mut t) = (random.unit(), random.unit());
-    if s + t > 1.0 {
-        (s, t) = (1.0 - s, 1.0 - t);
-    }
-    mix(a, [b, c], [s, t])
+    in_triangle(triangle, random.units())
+}
+
+/// Turns two random numbers into a point in a triangle.
+#[inline(always)]
+pub(crate) fn in_triangle<const D: usize>([a, b, c]: [[f64; D]; 3], numbers: [f64; 2]) -> [f64; D] {
+    let is_outside = numbers[0] + numbers[1] > 1.0;
+    let shares = numbers.map(|v| if is_outside { 1.0 - v } else { v });
+    mix(a, [b, c], shares)
 }
 
 /// Returns a uniform point in a tetrahedron.
@@ -162,19 +172,21 @@ pub(crate) fn triangle_point<const D: usize>(
 /// uniform among all sets of 4 shares with a sum of 1. So they are the
 /// shares of the 4 vertices.
 #[inline]
-pub(crate) fn tetrahedron_point([a, b, c, d]: [[f64; 3]; 4], random: &mut Uniform) -> [f64; 3] {
-    let (x, y, z) = (random.unit(), random.unit(), random.unit());
+pub(crate) fn tetrahedron_point(tetrahedron: [[f64; 3]; 4], random: &mut Uniform) -> [f64; 3] {
+    in_tetrahedron(tetrahedron, random.units())
+}
+
+/// Turns three random numbers into a point in a tetrahedron.
+#[inline(always)]
+pub(crate) fn in_tetrahedron([a, b, c, d]: [[f64; 3]; 4], [x, y, z]: [f64; 3]) -> [f64; 3] {
     let low = x.min(y).min(z);
     let middle = x.min(y).max(x.max(y).min(z));
     let high = x.max(y).max(z);
     mix(a, [b, c, d], [low, middle - low, high - middle])
 }
 
-/// Returns a uniform point on a straight edge.
-#[inline]
-pub(crate) fn edge_point<const D: usize>(
-    [from, to]: [[f64; D]; 2],
-    random: &mut Uniform,
-) -> [f64; D] {
-    mix(from, [to], [random.unit()])
+/// Turns a random number into a point on a straight edge.
+#[inline(always)]
+pub(crate) fn on_edge<const D: usize>([from, to]: [[f64; D]; 2], number: f64) -> [f64; D] {
+    mix(from, [to], [number])
 }

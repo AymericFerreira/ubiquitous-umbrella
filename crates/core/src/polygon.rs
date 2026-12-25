@@ -1,7 +1,8 @@
 use std::{cmp::Ordering, collections::VecDeque};
 
 use crate::{
-    flat::{edge_point, extent, pick, scale, surrounds, to_limits, triangle_point, turn, THINNEST},
+    batch,
+    flat::{extent, in_triangle, on_edge, part_at, scale, surrounds, to_limits, turn, THINNEST},
     math::length,
     shape::check_vertices,
     Shape, ShapeError, Uniform,
@@ -119,20 +120,38 @@ impl Polygon {
     pub fn triangle_limits(&self) -> &[f64] {
         &self.triangle_limits
     }
-}
 
-impl Shape<2> for Polygon {
     /// Large triangles must get more points than small triangles.
-    #[inline]
-    fn interior_point(&self, random: &mut Uniform) -> [f64; 2] {
-        let triangle = self.triangles[pick(&self.triangle_limits, random)];
-        triangle_point(triangle, random)
+    #[inline(always)]
+    fn inside(&self, [pick, s, t]: [f64; 3]) -> [f64; 2] {
+        let triangle = self.triangles[part_at(&self.triangle_limits, pick)];
+        in_triangle(triangle, [s, t])
     }
 
     /// Long edges must get more points than short edges.
+    #[inline(always)]
+    fn on_surface(&self, [pick, share]: [f64; 2]) -> [f64; 2] {
+        on_edge(self.edges[part_at(&self.edge_limits, pick)], share)
+    }
+}
+
+impl Shape<2> for Polygon {
+    #[inline]
+    fn interior_point(&self, random: &mut Uniform) -> [f64; 2] {
+        self.inside(random.units())
+    }
+
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 2] {
-        edge_point(self.edges[pick(&self.edge_limits, random)], random)
+        self.on_surface(random.units())
+    }
+
+    fn interior_points(&self, random: &mut Uniform, out: &mut [[f64; 2]]) {
+        batch::fill(self, random, out, Self::inside);
+    }
+
+    fn surface_points(&self, random: &mut Uniform, out: &mut [[f64; 2]]) {
+        batch::fill(self, random, out, Self::on_surface);
     }
 }
 

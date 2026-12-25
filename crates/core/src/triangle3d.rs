@@ -1,6 +1,7 @@
 use crate::{
+    batch,
     flat::{
-        edge_point, extent, minus, pick, scale, to_limits, triangle_area, triangle_point, THINNEST,
+        extent, in_triangle, minus, on_edge, part_at, scale, to_limits, triangle_area, THINNEST,
     },
     math::length,
     shape::check_vertices,
@@ -49,18 +50,36 @@ impl Triangle3D {
     pub fn edge_limits(&self) -> [f64; 3] {
         self.edge_limits
     }
+
+    #[inline(always)]
+    fn inside(&self, numbers: [f64; 2]) -> [f64; 3] {
+        in_triangle(self.vertices, numbers)
+    }
+
+    /// Long edges must get more points than short edges.
+    #[inline(always)]
+    fn on_surface(&self, [pick, share]: [f64; 2]) -> [f64; 3] {
+        let edge = part_at(&self.edge_limits, pick);
+        on_edge([self.vertices[edge], self.vertices[(edge + 1) % 3]], share)
+    }
 }
 
 impl Shape<3> for Triangle3D {
     #[inline]
     fn interior_point(&self, random: &mut Uniform) -> [f64; 3] {
-        triangle_point(self.vertices, random)
+        self.inside(random.units())
     }
 
-    /// Long edges must get more points than short edges.
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 3] {
-        let edge = pick(&self.edge_limits, random);
-        edge_point([self.vertices[edge], self.vertices[(edge + 1) % 3]], random)
+        self.on_surface(random.units())
+    }
+
+    fn interior_points(&self, random: &mut Uniform, out: &mut [[f64; 3]]) {
+        batch::fill(self, random, out, Self::inside);
+    }
+
+    fn surface_points(&self, random: &mut Uniform, out: &mut [[f64; 3]]) {
+        batch::fill(self, random, out, Self::on_surface);
     }
 }

@@ -1,8 +1,9 @@
 use robust::{orient3d, Coord3D};
 
 use crate::{
+    batch,
     flat::{
-        extent, pick, scale, tetrahedron_point, to_limits, triangle_area, triangle_point, THINNEST,
+        extent, in_tetrahedron, in_triangle, part_at, scale, to_limits, triangle_area, THINNEST,
     },
     shape::check_vertices,
     Shape, ShapeError, Uniform,
@@ -55,18 +56,36 @@ impl Tetrahedron {
     pub fn face_limits(&self) -> [f64; 4] {
         self.face_limits
     }
+
+    #[inline(always)]
+    fn inside(&self, numbers: [f64; 3]) -> [f64; 3] {
+        in_tetrahedron(self.vertices, numbers)
+    }
+
+    /// Large faces must get more points than small faces.
+    #[inline(always)]
+    fn on_surface(&self, [pick, s, t]: [f64; 3]) -> [f64; 3] {
+        let face = FACES[part_at(&self.face_limits, pick)];
+        in_triangle(face.map(|i| self.vertices[i]), [s, t])
+    }
 }
 
 impl Shape<3> for Tetrahedron {
     #[inline]
     fn interior_point(&self, random: &mut Uniform) -> [f64; 3] {
-        tetrahedron_point(self.vertices, random)
+        self.inside(random.units())
     }
 
-    /// Large faces must get more points than small faces.
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 3] {
-        let face = FACES[pick(&self.face_limits, random)];
-        triangle_point(face.map(|i| self.vertices[i]), random)
+        self.on_surface(random.units())
+    }
+
+    fn interior_points(&self, random: &mut Uniform, out: &mut [[f64; 3]]) {
+        batch::fill(self, random, out, Self::inside);
+    }
+
+    fn surface_points(&self, random: &mut Uniform, out: &mut [[f64; 3]]) {
+        batch::fill(self, random, out, Self::on_surface);
     }
 }
