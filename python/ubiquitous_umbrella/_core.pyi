@@ -44,7 +44,13 @@ class Polygon(_Shape):
 
 class Mesh(_Shape):
     def __init__(
-        self, vertices: ArrayLike, faces: Iterable[Iterable[int]] | NDArray[np.integer]
+        self,
+        vertices: ArrayLike,
+        faces: Iterable[Iterable[int]] | NDArray[np.integer],
+        *,
+        join_corners: float | None = None,
+        close_holes: bool = False,
+        fill_overlaps: bool = False,
     ) -> None: ...
     @staticmethod
     def convex_hull(points: ArrayLike) -> Mesh: ...

@@ -7,7 +7,14 @@ use pyo3::{
 use ubiquitous_umbrella::{self as core, Shape};
 
 fn value_error(error: core::ShapeError) -> PyErr {
-    PyValueError::new_err(error.to_string())
+    let hint = match error {
+        core::ShapeError::OpenMesh(_) => {
+            ". Mesh has options for this: join_corners and close_holes"
+        }
+        core::ShapeError::JoinedFaces(_) => ". Mesh has an option for this: fill_overlaps=True",
+        _ => "",
+    };
+    PyValueError::new_err(format!("{error}{hint}"))
 }
 
 /// Creates an (n, D) array and fills it without holding the GIL.
@@ -247,16 +254,44 @@ shape_class! {
     /// another one makes a cavity. Parts must not overlap, and the mesh must
     /// not cross itself: this is not checked, and the common space then counts
     /// as outside.
+    ///
+    /// Three options help with damaged meshes and with parts that overlap:
+    ///
+    /// - join_corners is a distance. Vertices that are not farther apart become
+    ///   one vertex, and a vertex this close to an open edge is put into it.
+    ///   This closes cracks. Use a distance much smaller than the details.
+    /// - close_holes=True closes each hole with triangles between its own
+    ///   vertices. This is a guess: nothing tells what was there.
+    /// - fill_overlaps=True makes the solid all that any part covers. The
+    ///   surface is then only the outside. The faces of a part must all point
+    ///   outward, and those of a cavity toward the cavity. The mesh must be
+    ///   closed.
     Mesh {
         #[new]
+        #[pyo3(signature = (
+            vertices, faces, *, join_corners=None, close_holes=false, fill_overlaps=false
+        ))]
         fn new(
             py: Python<'_>,
             vertices: &Bound<'_, PyAny>,
             faces: &Bound<'_, PyAny>,
+            join_corners: Option<f64>,
+            close_holes: bool,
+            fill_overlaps: bool,
         ) -> PyResult<Self> {
             let vertices = read_vertices(vertices, "vertices")?;
             let faces = read_faces(faces)?;
-            py.detach(|| core::Mesh::new(&vertices, &faces))
+            let mut options = core::MeshOptions::new();
+            if let Some(distance) = join_corners {
+                options = options.join_corners(distance);
+            }
+            if close_holes {
+                options = options.close_holes();
+            }
+            if fill_overlaps {
+                options = options.fill_overlaps();
+            }
+            py.detach(|| core::Mesh::with_options(&vertices, &faces, &options))
                 .map(Self)
                 .map_err(value_error)
         }
