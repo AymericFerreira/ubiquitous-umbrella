@@ -151,7 +151,7 @@ fn fill_columns<const D: usize>(
         let mut random = Uniform::new(seed, first_stream + index as u64);
         // Points are made in rows. A short table of them stays in the fastest
         // memory.
-        let mut rows = [[0.0; D]; 256];
+        let mut rows = [[0.0; D]; 64];
         let count = block[0].len();
         for start in (0..count).step_by(rows.len()) {
             let end = count.min(start + rows.len());
