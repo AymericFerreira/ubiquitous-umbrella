@@ -1,6 +1,6 @@
 //! What the options for damaged meshes accept, and what they refuse.
 
-use ubiquitous_umbrella::{Mesh, MeshOptions, Shape, ShapeError};
+use ubiquitous_umbrella::{Mesh, MeshOptions, Shape, ShapeError, Sphere};
 
 type Points = Vec<[f64; 3]>;
 type Faces = Vec<Vec<usize>>;
@@ -241,6 +241,37 @@ fn holes_close_only_when_asked() {
     let closed = build(&mesh, MeshOptions::new().close_holes()).unwrap();
     closed.check_interior().unwrap();
     assert!((share_in(&closed, 0.0, 0.5) - 0.125).abs() < 0.005);
+}
+
+/// A ball like a file from a scanner: each triangle has its own corners, they
+/// are moved a little, and the top is missing.
+#[test]
+fn a_scan_with_cracks_and_a_round_hole() {
+    let corners = Sphere::new(1.0, [0.0; 3]).unwrap().sample_surface(2000, 1);
+    let hull = Mesh::convex_hull(&corners).unwrap();
+    let is_kept = |t: &&[[f64; 3]; 3]| t.iter().any(|p| p[2] < 0.8);
+    let kept: Vec<_> = hull.triangles().iter().filter(is_kept).collect();
+    let points: Points = kept
+        .iter()
+        .flat_map(|t| t.iter())
+        .enumerate()
+        .map(|(i, p)| p.map(|v| v + 1e-9 * (i * 7 % 10) as f64))
+        .collect();
+    let faces: Faces = (0..kept.len())
+        .map(|i| vec![3 * i, 3 * i + 1, 3 * i + 2])
+        .collect();
+    let mesh = (points, faces);
+    for options in [join(1e-7), join(1e-7).fill_overlaps()] {
+        let solid = build(&mesh, options.close_holes()).unwrap();
+        solid.check_interior().unwrap();
+        let points = solid.sample_interior(100_000, 1);
+        assert!(points.iter().all(|p| p[2] < 0.9));
+        // The volume of a ball below a height h is π (2/3 + h - h³/3).
+        let below = points.iter().filter(|p| p[2] < 0.0).count() as f64 / 100_000.0;
+        let h: f64 = 0.8;
+        let expected = (2.0 / 3.0) / (2.0 / 3.0 + h - h.powi(3) / 3.0);
+        assert!((below - expected).abs() < 0.01, "{below} {expected}");
+    }
 }
 
 #[test]
