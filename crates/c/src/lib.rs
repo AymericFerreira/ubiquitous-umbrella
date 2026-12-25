@@ -1,6 +1,7 @@
 //! C API. The rules for the callers are in `include/ubiquitous_umbrella.h`.
 
 mod pool;
+mod prepared;
 
 use std::{
     ffi::{c_char, c_int, CStr},
@@ -43,55 +44,87 @@ pub unsafe extern "C" fn umbrella_sample(
     error: *mut c_char,
     error_size: usize,
 ) -> c_int {
-    // A panic must not reach C, so it becomes an error too.
-    let result = catch_unwind(AssertUnwindSafe(|| {
+    let result = catch(|| {
         // SAFETY: the caller gives a C string, and `value_count` numbers.
         let (shape, values) = unsafe {
             let shape = CStr::from_ptr(shape).to_string_lossy();
-            (shape, read(values, value_count))
+            (shape, read(values, value_count)?)
         };
         let Some(dimensions) = dimensions(&shape) else {
             return Err(format!("unknown shape: {shape}"));
         };
-        let out = if n == 0 {
-            &mut []
-        } else {
-            let size = n.checked_mul(dimensions).ok_or("too many points")?;
-            // SAFETY: the caller gives room for this many numbers.
-            unsafe { slice::from_raw_parts_mut(out, size) }
-        };
         let request = Request {
             on_surface: on_surface != 0,
             seed,
-            out,
+            // SAFETY: the caller gives room for n points.
+            out: unsafe { output(out, n, dimensions)? },
         };
         pool::current()?.install(|| sample(&shape, values, request))
-    }));
+    });
+    // SAFETY: the caller gives room for `error_size` characters.
+    unsafe { write_error(result, error, error_size) }.is_none() as c_int
+}
+
+/// A panic must not reach C, so it becomes an error too.
+fn catch<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|_| Err("internal error".to_string()))
+}
+
+/// Returns the value, or writes the error for C.
+///
+/// # Safety
+///
+/// `error` must have room for `error_size` characters.
+unsafe fn write_error<T>(
+    result: Result<T, String>,
+    error: *mut c_char,
+    error_size: usize,
+) -> Option<T> {
     let text = match result {
-        Ok(Ok(())) => return 0,
-        Ok(Err(text)) => text,
-        Err(_) => "internal error".to_string(),
+        Ok(value) => return Some(value),
+        Err(text) => text,
     };
-    if error_size > 0 {
+    if error_size > 0 && !error.is_null() {
         let length = text.len().min(error_size - 1);
-        // SAFETY: the caller gives room for `error_size` characters.
+        // SAFETY: see above.
         unsafe {
             error.copy_from_nonoverlapping(text.as_ptr().cast(), length);
             *error.add(length) = 0;
         }
     }
-    1
+    None
 }
 
 /// # Safety
 ///
-/// `values` must point to `count` numbers. It can be null when `count` is 0.
-unsafe fn read<'a>(values: *const f64, count: usize) -> &'a [f64] {
+/// `values` must point to `count` values. It can be null when `count` is 0.
+unsafe fn read<'a, T>(values: *const T, count: usize) -> Result<&'a [T], String> {
     if count == 0 {
-        return &[];
+        return Ok(&[]);
+    }
+    if values.is_null() || count > isize::MAX as usize / size_of::<T>() {
+        return Err("wrong size of an array".to_string());
     }
     // SAFETY: see above.
-    unsafe { slice::from_raw_parts(values, count) }
+    Ok(unsafe { slice::from_raw_parts(values, count) })
+}
+
+/// # Safety
+///
+/// `out` must have room for `n` points. It can be null when `n` is 0.
+unsafe fn output<'a>(out: *mut f64, n: usize, dimensions: usize) -> Result<&'a mut [f64], String> {
+    if n == 0 {
+        return Ok(&mut []);
+    }
+    if out.is_null() {
+        return Err("there is no room for the points".to_string());
+    }
+    let size = n
+        .checked_mul(dimensions)
+        .filter(|size| *size <= isize::MAX as usize / size_of::<f64>())
+        .ok_or("too many points")?;
+    // SAFETY: see above.
+    Ok(unsafe { slice::from_raw_parts_mut(out, size) })
 }
 
 fn dimensions(shape: &str) -> Option<usize> {
@@ -133,15 +166,18 @@ fn vertices<const D: usize, const N: usize>(values: &[f64]) -> [[f64; D]; N] {
     std::array::from_fn(|i| std::array::from_fn(|j| values[i * D + j]))
 }
 
-fn fill<const D: usize>(
-    shape: Result<impl Shape<D>, ShapeError>,
-    request: Request,
-) -> Result<(), String> {
-    let shape = shape.map_err(|e| e.to_string())?;
+fn write_points<const D: usize>(shape: &impl Shape<D>, request: Request) {
     if request.on_surface {
         shape.fill_surface_columns(request.out, request.seed);
     } else {
         shape.fill_interior_columns(request.out, request.seed);
     }
+}
+
+fn fill<const D: usize>(
+    shape: Result<impl Shape<D>, ShapeError>,
+    request: Request,
+) -> Result<(), String> {
+    write_points(&shape.map_err(|e| e.to_string())?, request);
     Ok(())
 }

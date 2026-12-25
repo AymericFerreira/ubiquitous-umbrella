@@ -39,7 +39,7 @@ jobs:
       # This also compiles the GPU part and the viewer. Their tests need a
       # real graphics card, so they do not run here.
       - run: cargo check --workspace --all-targets --locked
-      - run: cargo test --release --locked -p ubiquitous-umbrella
+      - run: cargo test --release --locked -p ubiquitous-umbrella -p ubiquitous-umbrella-c
 
   oldest-rust:
     runs-on: ubuntu-latest
