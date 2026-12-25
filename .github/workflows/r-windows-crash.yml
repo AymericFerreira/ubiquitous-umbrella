@@ -20,21 +20,22 @@ jobs:
       - name: In R
         run: |
           set +e
-          cat > t.R <<'R'
-          library(ubiquitousumbrella, lib.loc = Sys.getenv("LIB"))
-          f <- ubiquitousumbrella:::C_sample_points
-          cat("bad call\n"); print(try(.Call(f, "disk", c(1, 0), FALSE, 5, 1)))
-          cat("good call\n"); print(.Call(f, "disk", c(1, 0, 0), FALSE, 5, 1))
-          R
-          try() {
-            echo "=== $1"; export LIB="lib-$1"; mkdir -p "$LIB" ~/.R; printf "$2" > ~/.R/Makevars.win
-            R CMD INSTALL -l "$LIB" bindings/r 2>&1 | grep -E 'gcc|DONE|ERROR'
-            Rscript t.R 2>&1 | tail -12; echo "exit: ${PIPESTATUS[0]}"
-          }
-          try normal ''
-          try nostrip 'DLLFLAGS = -static-libgcc\n'
-          try noalign 'CFLAGS = -O2 -g\nDLLFLAGS = -static-libgcc\n'
-          export LIB=lib-nostrip
+          mkdir -p lib ~/.R
+          printf 'DLLFLAGS = -static-libgcc\n' > ~/.R/Makevars.win
+          R CMD INSTALL -l lib bindings/r 2>&1 | grep -E 'DONE|ERROR'
+          run() { echo "=== $1"; printf 'library(ubiquitousumbrella, lib.loc = "lib")\nf <- ubiquitousumbrella:::C_sample_points\n%s\ncat("end\\n")\n' "$2" > "$1.R"; Rscript "$1.R" 2>&1 | tail -6; echo "exit: ${PIPESTATUS[0]}"; }
+          run zero 'x <- .Call(f, "disk", c(1, 0, 0), FALSE, 0, 0)'
+          run five 'x <- .Call(f, "disk", c(1, 0, 0), FALSE, 5, 0)'
+          run many 'x <- .Call(f, "disk", c(1, 0, 0), FALSE, 50000, 0)'
+          run disk 'x <- Disk()'
+          run sample 'print(sample_interior(Disk(), 5, seed = 42))'
+          run twice 'for (i in 1:200) x <- .Call(f, "disk", c(1, 0, 0), FALSE, 5, i)'
           R="$(cygpath -m "$(R RHOME)")/bin/x64/Rterm.exe"
-          PATH="$(R RHOME)/bin/x64:$PATH" gdb -batch -ex 'set pagination off' -ex run -ex bt -ex 'info registers' -ex 'x/6i $pc' -ex 'thread apply all bt 8' --args "$R" --no-save --no-echo -f t.R 2>&1 | grep -v 'New Thread' | tail -110
-          objdump -p lib-nostrip/ubiquitousumbrella/libs/x64/*.dll | grep -A3 -E 'DLL Name|Thread Storage' | head -80
+          export PATH="$(R RHOME)/bin/x64:$PATH"
+          for t in zero many sample; do echo "=== gdb $t"
+            gdb -batch -ex 'set pagination off' -ex run -ex bt -ex 'x/6i $pc' -ex 'thread apply all bt 8' --args "$R" --no-save --no-echo -f $t.R > gdb.txt 2>&1
+            grep -vE 'New Thread|^info |exited with code' gdb.txt | head -70
+          done
+          echo "=== check"; cd bindings/r && Rscript bootstrap.R; cd "$RUNNER_TEMP"; R CMD build "$GITHUB_WORKSPACE/bindings/r" | tail -1
+          R CMD check --no-manual ubiquitousumbrella_*.tar.gz | grep -E 'examples|tests|Status'
+          tail -20 ubiquitousumbrella.Rcheck/ubiquitousumbrella-Ex.Rout*
