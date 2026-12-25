@@ -295,6 +295,108 @@ theorem inside_uniform {a b c d : E3} (h : sixVolumes a b c d ≠ 0) :
     IsUniform volume (convexHull ℝ {a, b, c, d}) units3 (inside a b c d) :=
   (carries_inTetrahedron h).isUniform
 
+/-- The vertices of each face. -/
+def faces : Fin 4 → Fin 3 → Fin 4 := ![![1, 2, 3], ![0, 2, 3], ![0, 1, 3], ![0, 1, 2]]
+
+/-- `Tetrahedron::on_surface`: the first number picks a face. The limits come from the areas. -/
+noncomputable def onSurface (v : Fin 4 → E3) : ℝ × ℝ × ℝ → E3 := fun (pick, s, t) =>
+  let area := fun k => triangleArea (v (faces k 0)) (v (faces k 1)) (v (faces k 2))
+  let face := faces (partAt (limits area) pick)
+  inTriangle (v (face 0)) (v (face 1)) (v (face 2)) (s, t)
+
+/-- The surface: the four faces. -/
+def surface (v : Fin 4 → E3) : Set E3 :=
+  ⋃ k, convexHull ℝ {v (faces k 0), v (faces k 1), v (faces k 2)}
+
 end Tetrahedron
+
+/-- An edge has no area. -/
+theorem edge_no_area {n : ℕ} (a b : EuclideanSpace ℝ (Fin n)) : μHE[2] (segment ℝ a b) = 0 := by
+  refine (Measure.euclideanHausdorffMeasure_zero_or_top one_lt_two _).resolve_right ?_
+  rw [Measure.euclideanHausdorffMeasure_def, smul_apply, ENNReal.smul_def, smul_eq_mul]
+  have : (μH[(1 : ℕ)] : Measure (EuclideanSpace ℝ (Fin n))) (segment ℝ a b) = edist a b := by
+    simp
+  rw [this]
+  exact ENNReal.mul_ne_top ENNReal.coe_ne_top (edist_ne_top _ _)
+
+/-- Two faces of a tetrahedron share only an edge. -/
+theorem faces_overlap {p q r s : E3} (h : sixVolumes p q r s ≠ 0) :
+    μHE[2] (convexHull ℝ {p, q, r} ∩ convexHull ℝ {p, q, s}) = 0 := by
+  refine measure_mono_null ?_ (edge_no_area p q)
+  rw [convexHull_triangle, convexHull_triangle]
+  rintro _ ⟨⟨⟨x, y⟩, ⟨h1, h2, h3⟩, rfl⟩, ⟨x', y'⟩, -, e⟩
+  have : fill p (q - p) (r - p) (s - p) (x', 0, y') = fill p (q - p) (r - p) (s - p) (x, y, 0) := by
+    simpa [fill] using e
+  have := fill_injective h this
+  simp only [Prod.mk.injEq] at this
+  rw [segment_eq_image']
+  simp only at h1 h2 h3
+  refine ⟨x, ⟨h1, by linarith⟩, ?_⟩
+  simp [← this.2.1]
+
+/-- A tetrahedron with a volume has no flat face. -/
+theorem face_area_ne_zero {p q r s : E3} (h : sixVolumes p q r s ≠ 0) : triangleArea p q r ≠ 0 := by
+  intro h0
+  have h1 : cross (q - p) (r - p) = 0 := by
+    rw [triangleArea, div_eq_zero_iff] at h0
+    exact norm_eq_zero.1 (h0.resolve_right two_ne_zero)
+  have e0 := congrArg (fun p : E3 => p 0) h1
+  have e1 := congrArg (fun p : E3 => p 1) h1
+  have e2 := congrArg (fun p : E3 => p 2) h1
+  simp [cross] at e0 e1 e2
+  refine h ?_
+  unfold sixVolumes
+  linear_combination (s 0 - p 0) * e0 + (s 1 - p 1) * e1 + (s 2 - p 2) * e2
+
+/-- `Tetrahedron::on_surface` gives a uniform point on the four faces. The size is the area. -/
+theorem Tetrahedron.onSurface_uniform {v : Fin 4 → E3} (h : sixVolumes (v 0) (v 1) (v 2) (v 3) ≠ 0) :
+    IsUniform μHE[2] (Tetrahedron.surface v) units3 (Tetrahedron.onSurface v) := by
+  -- The order of the vertices only changes the sign of the volume.
+  have p0 : sixVolumes (v 1) (v 2) (v 3) (v 0) ≠ 0 := fun e => h (by
+    unfold sixVolumes at e ⊢; linear_combination -e)
+  have p1 : sixVolumes (v 0) (v 2) (v 3) (v 1) ≠ 0 := fun e => h (by
+    unfold sixVolumes at e ⊢; linear_combination e)
+  have p2 : sixVolumes (v 0) (v 1) (v 3) (v 2) ≠ 0 := fun e => h (by
+    unfold sixVolumes at e ⊢; linear_combination -e)
+  have q01 : sixVolumes (v 2) (v 3) (v 1) (v 0) ≠ 0 := fun e => h (by
+    unfold sixVolumes at e ⊢; linear_combination -e)
+  have q02 : sixVolumes (v 1) (v 3) (v 2) (v 0) ≠ 0 := fun e => h (by
+    unfold sixVolumes at e ⊢; linear_combination e)
+  have r1 : ∀ x y z : E3, ({x, y, z} : Set E3) = {y, z, x} := fun x y z => by
+    ext; simp only [mem_insert_iff, mem_singleton_iff]; tauto
+  have r2 : ∀ x y z : E3, ({x, y, z} : Set E3) = {x, z, y} := fun x y z => by
+    ext; simp only [mem_insert_iff, mem_singleton_iff]; tauto
+  have o01 := faces_overlap q01
+  have o02 := faces_overlap q02
+  have o03 := faces_overlap p0
+  have o12 : μHE[2] (convexHull ℝ {v 0, v 3, v 2} ∩ convexHull ℝ {v 0, v 3, v 1}) = 0 :=
+    faces_overlap fun e => h (by unfold sixVolumes at e ⊢; linear_combination -e)
+  have o13 := faces_overlap p1
+  have o23 := faces_overlap p2
+  refine triangles_uniform (r := 2) two_pos (fun k => triangleArea_pos ?_)
+    (fun k => triangleArea_sq _ _ _) ?_
+  · fin_cases k
+    exacts [face_area_ne_zero p0, face_area_ne_zero p1, face_area_ne_zero p2, face_area_ne_zero h]
+  · have key : ∀ j k : Fin 4, j < k →
+        μHE[2] (convexHull ℝ {v (Tetrahedron.faces j 0), v (Tetrahedron.faces j 1),
+          v (Tetrahedron.faces j 2)} ∩ convexHull ℝ {v (Tetrahedron.faces k 0),
+          v (Tetrahedron.faces k 1), v (Tetrahedron.faces k 2)}) = 0 := by
+      intro j k hjk
+      fin_cases j <;> fin_cases k <;> simp at hjk
+      · change μHE[2] (convexHull ℝ {v 1, v 2, v 3} ∩ convexHull ℝ {v 0, v 2, v 3}) = 0
+        rw [r1 (v 1), r1 (v 0)]; exact o01
+      · change μHE[2] (convexHull ℝ {v 1, v 2, v 3} ∩ convexHull ℝ {v 0, v 1, v 3}) = 0
+        rw [r2 (v 1), r1 (v 0)]; exact o02
+      · change μHE[2] (convexHull ℝ {v 1, v 2, v 3} ∩ convexHull ℝ {v 0, v 1, v 2}) = 0
+        rw [r1 (v 0)]; exact o03
+      · change μHE[2] (convexHull ℝ {v 0, v 2, v 3} ∩ convexHull ℝ {v 0, v 1, v 3}) = 0
+        rw [r2 (v 0) (v 2), r2 (v 0) (v 1)]; exact o12
+      · change μHE[2] (convexHull ℝ {v 0, v 2, v 3} ∩ convexHull ℝ {v 0, v 1, v 2}) = 0
+        rw [r2 (v 0) (v 1)]; exact o13
+      · exact o23
+    intro j k hjk
+    rcases lt_or_gt_of_ne hjk with h' | h'
+    · exact key j k h'
+    · exact (measure_congr (by rw [inter_comm])).trans (key k j h')
 
 end Umbrella
