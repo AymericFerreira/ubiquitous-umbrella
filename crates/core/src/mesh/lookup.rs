@@ -18,14 +18,17 @@ const MOST_CELLS: usize = 1024;
 /// The most entries in the lists, for each triangle of the mesh.
 const ENTRIES_PER_TRIANGLE: usize = 8;
 
+/// The last axis goes up. The coordinates are between -2 and 2.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Lookup {
-    /// Divides the coordinates, to bring them between -2 and 2.
+    /// The mesh is divided by this number.
     power: f64,
-    /// The box around the mesh, after this division.
-    bounds: [[f64; 3]; 2],
-    /// The axis to look along.
+    /// The axis of the mesh that goes up here.
     axis: usize,
+    /// The triangles that can be seen from the top. Their corners turn
+    /// counterclockwise there.
+    triangles: Vec<Triangle>,
+    bounds: [[f64; 3]; 2],
     /// The number of cells along each side.
     side: usize,
     /// List i goes from entry `starts[i]` to entry `starts[i + 1]`.
@@ -38,40 +41,47 @@ impl Lookup {
     pub(super) fn new(triangles: &[Triangle]) -> Self {
         let mut scaled = triangles.to_vec();
         let power = scale(scaled.as_flattened_mut());
-        for v in scaled.iter_mut().flatten().flatten() {
-            *v = snap(*v);
-        }
-        let bounds = box_around(scaled.as_flattened());
-        let finest = (triangles.len() as f64).sqrt().ceil() as usize;
         let mut best: Option<(f64, Self)> = None;
         for axis in 0..3 {
-            let mut lookup = Self {
-                power,
-                bounds,
-                axis,
-                side: finest.min(MOST_CELLS),
-                starts: Vec::new(),
-                entries: Vec::new(),
-            };
+            let mut lookup = Self::along(axis, &scaled, power);
             // With long triangles, many small cells would need long lists.
-            let most = ENTRIES_PER_TRIANGLE * triangles.len();
-            while lookup.side > 1 && lookup.count(&scaled) > most {
+            let most = ENTRIES_PER_TRIANGLE * lookup.triangles.len();
+            while lookup.side > 1 && lookup.count() > most {
                 lookup.side = lookup.side.div_ceil(2);
             }
-            let cells = lookup.side * lookup.side;
-            let tests = lookup.count(&scaled) as f64 / cells as f64;
+            let tests = lookup.count() as f64 / (lookup.side * lookup.side) as f64;
             if best.as_ref().is_none_or(|(least, _)| tests < *least) {
                 best = Some((tests, lookup));
             }
         }
         let (_, mut lookup) = best.expect("there are 3 axes");
-        lookup.make_lists(&scaled);
+        lookup.make_lists();
         lookup
     }
 
-    /// Tells if a point is inside. The triangles must be those of `new`.
-    pub(super) fn contains(&self, triangles: &[Triangle], p: [f64; 3]) -> bool {
-        let p = self.scaled(p);
+    /// Turns the mesh, to look along an axis. The lists are still empty.
+    fn along(axis: usize, scaled: &[Triangle], power: f64) -> Self {
+        let turned = scaled.iter().map(|t| t.map(|p| seen_along(axis, p)));
+        let visible = turned.filter_map(|[a, b, c]| {
+            let area = turn([a, b, c].map(|[x, y, _]| [x, y]));
+            let is_visible = area != 0.0;
+            is_visible.then_some(if area < 0.0 { [a, c, b] } else { [a, b, c] })
+        });
+        let triangles: Vec<_> = visible.collect();
+        let finest = (triangles.len() as f64).sqrt().ceil() as usize;
+        Self {
+            power,
+            axis,
+            bounds: box_around(triangles.as_flattened()),
+            triangles,
+            side: finest.clamp(1, MOST_CELLS),
+            starts: Vec::new(),
+            entries: Vec::new(),
+        }
+    }
+
+    pub(super) fn contains(&self, p: [f64; 3]) -> bool {
+        let p = seen_along(self.axis, p.map(|v| v / self.power));
         if !is_in_box(self.bounds, p) {
             return false;
         }
@@ -80,24 +90,14 @@ impl Lookup {
         let [first, last] = [list, list + 1].map(|i| self.starts[i] as usize);
         let below = self.entries[first..last]
             .iter()
-            .filter(|i| self.is_above(p, triangles[**i as usize]));
+            .filter(|i| is_above(p, self.triangles[**i as usize]));
         below.count() % 2 == 1
-    }
-
-    fn scaled(&self, p: [f64; 3]) -> [f64; 3] {
-        p.map(|v| snap(v / self.power))
-    }
-
-    /// Returns the two coordinates of the flat view.
-    fn seen(&self, p: [f64; 3]) -> [f64; 2] {
-        [p[(self.axis + 1) % 3], p[(self.axis + 2) % 3]]
     }
 
     /// Returns the place of the cell of a point. A larger coordinate never
     /// gives a smaller place, even with rounding.
     fn cell(&self, p: [f64; 3]) -> [usize; 2] {
-        let [low, high] = self.bounds.map(|corner| self.seen(corner));
-        let p = self.seen(p);
+        let [low, high] = self.bounds;
         [0, 1].map(|i| {
             let place = (p[i] - low[i]) / (high[i] - low[i]) * self.side as f64;
             (place as usize).min(self.side - 1)
@@ -105,27 +105,22 @@ impl Lookup {
     }
 
     /// Returns the first and the last cell of a triangle, along each side.
-    /// There is none when the triangle has no area in the flat view.
-    fn cells(&self, triangle: &Triangle) -> Option<[[usize; 2]; 2]> {
-        if turn(triangle.map(|p| self.seen(p))) == 0.0 {
-            return None;
-        }
-        Some(box_around(triangle).map(|corner| self.cell(corner)))
+    fn cells(&self, triangle: &Triangle) -> [[usize; 2]; 2] {
+        box_around(triangle).map(|corner| self.cell(corner))
     }
 
-    fn count(&self, scaled: &[Triangle]) -> usize {
-        let cells = scaled.iter().filter_map(|t| self.cells(t));
+    /// Counts the entries of all the lists.
+    fn count(&self) -> usize {
+        let cells = self.triangles.iter().map(|t| self.cells(t));
         cells
             .map(|[first, last]| (last[0] - first[0] + 1) * (last[1] - first[1] + 1))
             .sum()
     }
 
-    fn make_lists(&mut self, scaled: &[Triangle]) {
-        let mut pairs = Vec::with_capacity(self.count(scaled));
-        for (number, triangle) in scaled.iter().enumerate() {
-            let Some([first, last]) = self.cells(triangle) else {
-                continue;
-            };
+    fn make_lists(&mut self) {
+        let mut pairs = Vec::with_capacity(self.count());
+        for (number, triangle) in self.triangles.iter().enumerate() {
+            let [first, last] = self.cells(triangle);
             for i in first[0]..=last[0] {
                 let lists = (first[1]..=last[1]).map(|j| i * self.side + j);
                 pairs.extend(lists.map(|list| (list as u32, number as u32)));
@@ -137,12 +132,22 @@ impl Lookup {
             .collect();
         self.entries = pairs.into_iter().map(|(_, number)| number).collect();
     }
+}
 
-    /// Tells if a point is exactly above a triangle, along the axis.
-    fn is_above(&self, p: [f64; 3], triangle: Triangle) -> bool {
-        let triangle = triangle.map(|v| self.scaled(v));
-        let flat = triangle.map(|v| self.seen(v));
-        // Seen from the top, a triangle can turn in both directions.
-        surrounds(edges_of(flat), self.seen(p)) && height(triangle, p) * turn(flat) > 0.0
+/// Turns a point, so that this axis goes up.
+fn seen_along(axis: usize, p: [f64; 3]) -> [f64; 3] {
+    [1, 2, 3].map(|i| snap(p[(axis + i) % 3]))
+}
+
+/// Tells if a point is exactly above a triangle.
+#[inline]
+fn is_above(p: [f64; 3], triangle: Triangle) -> bool {
+    // Most triangles of a list are not below the point. The simple tests come
+    // first, because the exact ones are slower.
+    let [low, high] = box_around(&triangle);
+    if p[2] <= low[2] || p[1] < low[1] || p[1] > high[1] {
+        return false;
     }
+    surrounds(edges_of(triangle.map(|[x, y, _]| [x, y])), [p[0], p[1]])
+        && (p[2] > high[2] || height(triangle, p) > 0.0)
 }

@@ -11,7 +11,7 @@ impl Region<3> for Mesh {
     /// overlap. Only the triangles near the point are tested.
     fn contains(&self, p: [f64; 3]) -> bool {
         let lookup = self.lookup.as_ref();
-        lookup.is_some_and(|lookup| lookup.contains(&self.triangles, p))
+        lookup.is_some_and(|lookup| lookup.contains(p))
     }
 
     fn bounds(&self) -> [[f64; 3]; 2] {
