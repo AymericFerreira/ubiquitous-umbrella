@@ -27,6 +27,15 @@ impl From<Arc<dyn Region<3>>> for AnyShape {
     }
 }
 
+/// Forgets which shape it is. The compiler finds the number of dimensions.
+pub fn any<const D: usize>(shape: Arc<impl Region<D> + 'static>) -> AnyShape
+where
+    AnyShape: From<Arc<dyn Region<D>>>,
+{
+    let shape: Arc<dyn Region<D>> = shape;
+    AnyShape::from(shape)
+}
+
 #[derive(Clone, Copy)]
 pub enum Operation {
     Union,

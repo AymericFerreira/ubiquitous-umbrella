@@ -109,7 +109,7 @@ macro_rules! shape_class {
 
         impl $name {
             fn any(&self) -> AnyShape {
-                AnyShape::from(self.0.clone() as Arc<dyn Region<_>>)
+                combine::any(self.0.clone())
             }
         }
 
