@@ -172,15 +172,44 @@ theorem carries_turnPlane :
       linear_combination h1
     rw [this, abs_of_pos pi_pos]
 
+/-- The disk or ring of the points whose square distance to 0 is in `Ω`. -/
+def turnedRing (Ω : Set ℝ) : Set E2 := {p | p 0 ^ 2 + p 1 ^ 2 ∈ Ω}
+
+/-- When a square distance is uniform in `Ω`, and the angle is uniform, the point is uniform in
+the ring. -/
+theorem carries_turnRing {Ω : Set ℝ} (hΩ : MeasurableSet Ω) :
+    Carries (point2 ∘ turnPlane) ((volume.restrict (Ioi 0 ∩ Ω)).prod unit) π⁻¹
+      (volume.restrict (turnedRing Ω)) := by
+  have hm : MeasurableSet (turnedRing Ω) := by
+    have : Measurable fun p : E2 => p 0 ^ 2 + p 1 ^ 2 := by fun_prop
+    exact this hΩ
+  have h := ((Carries.of_measurePreserving point2_preserving).comp carries_turnPlane).restrict hm
+  rw [mul_one] at h
+  refine h.congr_source ?_
+  have e4 : (volume.restrict (Ioi (0 : ℝ) ∩ Ω)).prod unit
+      = ((volume.restrict (Ioi (0 : ℝ))).prod unit).restrict (Ω ×ˢ univ) := by
+    rw [← Measure.prod_restrict, Measure.restrict_univ, Measure.restrict_restrict hΩ, inter_comm]
+  rw [e4]
+  refine Measure.restrict_congr_set ?_
+  have hae : ∀ᵐ p ∂(volume.restrict (Ioi (0 : ℝ))).prod unit, p.1 ∈ Ioi (0 : ℝ) :=
+    Measure.quasiMeasurePreserving_fst.ae (ae_restrict_mem measurableSet_Ioi)
+  filter_upwards [hae] with p hp
+  have h1 := cos_sq_add_sin_sq_turn p.2
+  have h2 : (√p.1 * cosTurn p.2) ^ 2 + (√p.1 * sinTurn p.2) ^ 2 = p.1 := by
+    rw [mul_pow, mul_pow, sq_sqrt (le_of_lt hp)]; linear_combination p.1 * h1
+  change (√p.1 * cosTurn p.2) ^ 2 + (√p.1 * sinTurn p.2) ^ 2 ∈ Ω ↔ p ∈ Ω ×ˢ univ
+  rw [h2]
+  simp
+
 /-- The solid made by turning `Ω` around the third axis. The first coordinate of `Ω` is the
 square of the distance to the axis, and the second one is the height. -/
-def solid (Ω : Set (ℝ × ℝ)) : Set E3 := {p | (p 0 ^ 2 + p 1 ^ 2, p 2) ∈ Ω}
+def turned (Ω : Set (ℝ × ℝ)) : Set E3 := {p | (p 0 ^ 2 + p 1 ^ 2, p 2) ∈ Ω}
 
 /-- A square distance, a height and a part of a turn give a point of the space. -/
 noncomputable def turnSpace (p : (ℝ × ℝ) × ℝ) : E3 :=
   !₂[√p.1.1 * cosTurn p.2, √p.1.1 * sinTurn p.2, p.1.2]
 
-theorem measurableSet_solid {Ω : Set (ℝ × ℝ)} (hΩ : MeasurableSet Ω) : MeasurableSet (solid Ω) := by
+theorem measurableSet_turned {Ω : Set (ℝ × ℝ)} (hΩ : MeasurableSet Ω) : MeasurableSet (turned Ω) := by
   have : Measurable fun p : E3 => (p 0 ^ 2 + p 1 ^ 2, p 2) := by fun_prop
   exact this hΩ
 
@@ -188,7 +217,7 @@ theorem measurableSet_solid {Ω : Set (ℝ × ℝ)} (hΩ : MeasurableSet Ω) : M
 is uniform in the solid. -/
 theorem carries_turnSpace {Ω : Set (ℝ × ℝ)} (hΩ : MeasurableSet Ω) :
     Carries turnSpace ((volume.restrict (Ioi 0 ×ˢ univ ∩ Ω)).prod unit) π⁻¹
-      (volume.restrict (solid Ω)) := by
+      (volume.restrict (turned Ω)) := by
   -- Put the height last, turn, then put the three coordinates together.
   have e1 : MeasurePreserving (fun p : (ℝ × ℝ) × ℝ => ((p.1.1, p.2), p.1.2))
       (((volume.restrict (Ioi (0 : ℝ))).prod (volume : Measure ℝ)).prod unit)
@@ -202,7 +231,7 @@ theorem carries_turnSpace {Ω : Set (ℝ × ℝ)} (hΩ : MeasurableSet Ω) :
   have h := (Carries.of_measurePreserving e2).comp
     ((carries_turnPlane.prod (.of_measurePreserving (.id (volume : Measure ℝ)))).comp
       (.of_measurePreserving e1))
-  have h' := h.restrict (measurableSet_solid hΩ)
+  have h' := h.restrict (measurableSet_turned hΩ)
   have hF : (fun p : (ℝ × ℝ) × ℝ => point3 (p.1.1, p.1.2, p.2)) ∘
       (Prod.map turnPlane id ∘ fun p : (ℝ × ℝ) × ℝ => ((p.1.1, p.2), p.1.2)) = turnSpace := rfl
   rw [hF, one_mul, mul_one, mul_one] at h'
@@ -226,6 +255,66 @@ theorem carries_turnSpace {Ω : Set (ℝ × ℝ)} (hΩ : MeasurableSet Ω) :
     rw [mul_pow, mul_pow, sq_sqrt hp.le]; linear_combination p.1.1 * h1
   change ((√p.1.1 * cosTurn p.2) ^ 2 + (√p.1.1 * sinTurn p.2) ^ 2, p.1.2) ∈ Ω ↔ p ∈ Ω ×ˢ univ
   rw [h2]
+  simp
+
+/-- The way to use the last theorem: `M` gives a square distance and a height that are uniform
+in `Ω`. -/
+theorem carries_turn {X : Type*} [MeasurableSpace X] {P : Measure X} [SFinite P] {M : X → ℝ × ℝ}
+    {c : ℝ} {Ω : Set (ℝ × ℝ)} (hΩ : MeasurableSet Ω)
+    (h : Carries M P c (volume.restrict (Ioi 0 ×ˢ univ ∩ Ω))) :
+    Carries (fun p : X × ℝ => turnSpace (M p.1, p.2)) (P.prod unit) (c * π⁻¹)
+      (volume.restrict (turned Ω)) := by
+  have := (carries_turnSpace hΩ).comp (h.prod (.of_measurePreserving (.id unit)))
+  rw [mul_one] at this
+  exact this
+
+/-- A formula with a constant Jacobian, where each coordinate is a product of a function of the
+first number and a function of the second one. The lowercase letters are the derivatives. -/
+theorem carries_products {A B C D a b c d : ℝ → ℝ} {I J : Set ℝ} {j : ℝ} (hI : MeasurableSet I)
+    (hJ : MeasurableSet J) (hm : Measurable fun p : ℝ × ℝ => (A p.1 * B p.2, C p.1 * D p.2))
+    (hA : ∀ u ∈ I, HasStrictDerivAt A (a u) u) (hB : ∀ v ∈ J, HasStrictDerivAt B (b v) v)
+    (hC : ∀ u ∈ I, HasStrictDerivAt C (c u) u) (hD : ∀ v ∈ J, HasStrictDerivAt D (d v) v)
+    (hi : InjOn (fun p : ℝ × ℝ => (A p.1 * B p.2, C p.1 * D p.2)) (I ×ˢ J)) (hj : 0 < j)
+    (hdet : ∀ u ∈ I, ∀ v ∈ J, |a u * B v * (C u * d v) - A u * b v * (c u * D v)| = j) :
+    Carries (fun p : ℝ × ℝ => (A p.1 * B p.2, C p.1 * D p.2)) (volume.restrict (I ×ˢ J)) j⁻¹
+      (volume.restrict ((fun p : ℝ × ℝ => (A p.1 * B p.2, C p.1 * D p.2)) '' (I ×ˢ J))) := by
+  refine Carries.of_jacobian (f' := fun p =>
+    (A p.1 • b p.2 • ContinuousLinearMap.snd ℝ ℝ ℝ
+      + B p.2 • a p.1 • ContinuousLinearMap.fst ℝ ℝ ℝ).prod
+    (C p.1 • d p.2 • ContinuousLinearMap.snd ℝ ℝ ℝ
+      + D p.2 • c p.1 • ContinuousLinearMap.fst ℝ ℝ ℝ)) (hI.prod hJ) hm ?_ hi hj ?_
+  · rintro p ⟨hu, hv⟩
+    exact ((HasStrictDerivAt.comp_fst (hA _ hu)).fun_mul (HasStrictDerivAt.comp_snd (hB _ hv))).prodMk
+      ((HasStrictDerivAt.comp_fst (hC _ hu)).fun_mul (HasStrictDerivAt.comp_snd (hD _ hv)))
+  · rintro ⟨u, v⟩ ⟨hu, hv⟩
+    rw [← hdet u hu v hv, det_plane]
+    simp
+    congr 1
+    ring
+
+theorem hasStrictDerivAt_level (v : ℝ) : HasStrictDerivAt (fun v : ℝ => 2 * v - 1) 2 v := by
+  have h : HasStrictDerivAt (fun v : ℝ => 2 * v) 2 v := by
+    simpa using (hasStrictDerivAt_id v).const_mul (2 : ℝ)
+  exact h.sub_const 1
+
+theorem units2_eq : units2 = volume.restrict (Ioo (0 : ℝ) 1 ×ˢ Ioo (0 : ℝ) 1) := by
+  rw [units2, unit_eq_Ioo, Measure.prod_restrict, Measure.volume_eq_prod]
+
+/-- A curve of the plane has no area. -/
+theorem graph_null {g : ℝ → ℝ} (hg : Measurable g) : volume {p : ℝ × ℝ | p.1 = g p.2} = 0 := by
+  have hm : MeasurableSet {p : ℝ × ℝ | p.1 = g p.2} := measurableSet_eq_fun (by fun_prop) (by fun_prop)
+  rw [Measure.volume_eq_prod, Measure.prod_apply_symm hm]
+  simp [preimage]
+
+/-- Almost no point is on a curve. -/
+theorem ae_ne_graph {g : ℝ → ℝ} (hg : Measurable g) : ∀ᵐ p : ℝ × ℝ, p.1 ≠ g p.2 := by
+  rw [ae_iff]
+  simpa using graph_null hg
+
+/-- A flat line of the plane has no area. -/
+theorem line_null (z : ℝ) : volume {p : ℝ × ℝ | p.2 = z} = 0 := by
+  refine measure_mono_null (t := univ ×ˢ {z}) (fun p hp => ⟨trivial, hp⟩) ?_
+  rw [Measure.volume_eq_prod, Measure.prod_prod]
   simp
 
 end Umbrella

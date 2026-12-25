@@ -111,6 +111,24 @@ theorem IsUniform.congr_fun {Ω E : Type*} [MeasurableSpace Ω] [MeasurableSpace
     {S : Set E} {P : Measure Ω} {F F' : Ω → E} (h : IsUniform μ S P F) (e : ∀ x, F x = F' x) :
     IsUniform μ S P F' := (funext e : F = F') ▸ h
 
+/-- Two formulas that agree for all random numbers, except with chance 0, have the same law. -/
+theorem IsUniform.congr_ae {Ω E : Type*} [MeasurableSpace Ω] [MeasurableSpace E] {μ : Measure E}
+    {S : Set E} {P : Measure Ω} {F F' : Ω → E} (h : IsUniform μ S P F) (hF' : Measurable F')
+    (e : ∀ᵐ x ∂P, F x = F' x) : IsUniform μ S P F' :=
+  ⟨hF', by rw [← Measure.map_congr e, h.law]⟩
+
+theorem ae_unit : ∀ᵐ u ∂unit, u ∈ Ico (0 : ℝ) 1 := ae_restrict_mem measurableSet_Ico
+
+/-- What holds for almost all first numbers holds for almost all pairs. -/
+theorem ae_fst {X Y : Type*} [MeasurableSpace X] [MeasurableSpace Y] {μ : Measure X} {ν : Measure Y}
+    [SFinite ν] {p : X → Prop} (h : ∀ᵐ x ∂μ, p x) : ∀ᵐ x ∂μ.prod ν, p x.1 :=
+  Measure.quasiMeasurePreserving_fst.ae h
+
+/-- What holds for almost all second numbers holds for almost all pairs. -/
+theorem ae_snd {X Y : Type*} [MeasurableSpace X] [MeasurableSpace Y] {μ : Measure X} {ν : Measure Y}
+    [SFinite ν] {p : Y → Prop} (h : ∀ᵐ y ∂ν, p y) : ∀ᵐ x ∂μ.prod ν, p x.2 :=
+  Measure.quasiMeasurePreserving_snd.ae h
+
 /-- `Carries F μ c ν`: the function `F` turns the measure `μ` into `c` times the measure `ν`.
 The proofs are chains of such steps. -/
 structure Carries {α β : Type*} [MeasurableSpace α] [MeasurableSpace β]
