@@ -1,7 +1,11 @@
+use std::f64::consts::{PI, TAU};
+
 use crate::{
+    flat::minus,
     math::{cube_root, sin_cos_turn},
+    region::{box_at, check_distance, unit},
     shape::{check_center, check_height, check_radius},
-    Shape, ShapeError, Uniform,
+    Region, Shape, ShapeError, Uniform,
 };
 
 /// A capsule in 3D, with its axis along z: a cylinder with a half ball on
@@ -28,6 +32,7 @@ impl Capsule {
         check_radius(radius)?;
         check_height(height)?;
         check_center(&center)?;
+        check_distance(&center, &[2.0 * radius; 3])?;
         // The cylinder part has a volume of πr²h and a side of 2πrh. The two
         // half balls have a volume of 4πr³/3 and a surface of 4πr².
         let ratio = radius / height;
@@ -65,6 +70,14 @@ impl Capsule {
     #[doc(hidden)]
     pub fn cylinder_surface(&self) -> f64 {
         self.cylinder_surface
+    }
+
+    /// Goes from the nearest point of the axis, between the centers of the two
+    /// balls, to a point.
+    fn axis_to(&self, p: [f64; 3]) -> [f64; 3] {
+        let [x, y, z] = minus(p, self.center);
+        let half = self.height / 2.0;
+        [x, y, z - z.clamp(-half, half)]
     }
 
     /// Returns a point of the cylinder part, at distance `r` from the axis.
@@ -121,5 +134,31 @@ impl Shape<3> for Capsule {
         } else {
             self.on_balls(self.radius, turn, level)
         }
+    }
+}
+
+impl Region<3> for Capsule {
+    fn contains(&self, p: [f64; 3]) -> bool {
+        let [x, y, z] = self.axis_to(p).map(|v| v / self.radius);
+        x * x + y * y + z * z <= 1.0
+    }
+
+    fn bounds(&self) -> [[f64; 3]; 2] {
+        let top = self.height / 2.0 + self.radius;
+        box_at(self.center, [self.radius, self.radius, top])
+    }
+
+    fn interior_size(&self) -> Option<f64> {
+        let height = self.height + 4.0 / 3.0 * self.radius;
+        Some(PI * self.radius * height * self.radius)
+    }
+
+    fn surface_size(&self) -> Option<f64> {
+        Some(TAU * self.radius * (self.height + 2.0 * self.radius))
+    }
+
+    fn surface_candidate(&self, random: &mut Uniform) -> Option<([f64; 3], [f64; 3])> {
+        let p = self.surface_point(random);
+        Some((p, unit(self.axis_to(p))))
     }
 }

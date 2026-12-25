@@ -1,4 +1,9 @@
-use crate::{shape::check_vertices, Shape, ShapeError, Uniform};
+use crate::{
+    flat::{scale, turn},
+    region::{box_around, edge_length, edge_normal, edges_of, is_in_outline},
+    shape::check_vertices,
+    Region, Shape, ShapeError, Uniform,
+};
 
 /// A triangle in 2D, given by its 3 vertices. Its boundary is the outline.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -44,6 +49,16 @@ impl Triangle {
     pub fn edge_limits(&self) -> [f64; 2] {
         self.edge_limits
     }
+
+    /// Returns a point on the outline, and its edge.
+    #[inline]
+    fn on_surface(&self, random: &mut Uniform) -> ([f64; 2], [[f64; 2]; 2]) {
+        let pick = random.unit();
+        let edge = self.edge_limits.iter().filter(|l| pick >= **l).count();
+        let (from, to) = (self.vertices[edge], self.vertices[(edge + 1) % 3]);
+        let t = random.unit();
+        ([0, 1].map(|i| from[i] + t * (to[i] - from[i])), [from, to])
+    }
 }
 
 impl Shape<2> for Triangle {
@@ -62,10 +77,31 @@ impl Shape<2> for Triangle {
     /// Long edges must get more points than short edges.
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 2] {
-        let pick = random.unit();
-        let edge = self.edge_limits.iter().filter(|l| pick >= **l).count();
-        let (from, to) = (self.vertices[edge], self.vertices[(edge + 1) % 3]);
-        let t = random.unit();
-        [0, 1].map(|i| from[i] + t * (to[i] - from[i]))
+        self.on_surface(random).0
+    }
+}
+
+impl Region<2> for Triangle {
+    fn contains(&self, p: [f64; 2]) -> bool {
+        is_in_outline(edges_of(self.vertices), p)
+    }
+
+    fn bounds(&self) -> [[f64; 2]; 2] {
+        box_around(&self.vertices)
+    }
+
+    fn interior_size(&self) -> Option<f64> {
+        let mut scaled = self.vertices;
+        let power = scale(&mut scaled);
+        Some(turn(scaled).abs() / 2.0 * power * power)
+    }
+
+    fn surface_size(&self) -> Option<f64> {
+        Some(edges_of(self.vertices).map(edge_length).iter().sum())
+    }
+
+    fn surface_candidate(&self, random: &mut Uniform) -> Option<([f64; 2], [f64; 2])> {
+        let (p, edge) = self.on_surface(random);
+        Some((p, edge_normal(edge)))
     }
 }

@@ -1,7 +1,11 @@
+use std::f64::consts::PI;
+
 use crate::{
+    flat::minus,
     math::sin_cos_turn,
+    region::{box_at, check_distance, length, unit},
     shape::{check_center, check_radius},
-    Shape, ShapeError, Uniform,
+    Region, Shape, ShapeError, Uniform,
 };
 
 /// A torus in 3D: a tube bent into a ring around the z axis. Its interior is
@@ -27,6 +31,7 @@ impl Torus {
         if minor_radius > major_radius {
             return Err(ShapeError::MinorRadiusTooLarge);
         }
+        check_distance(&center, &[2.0 * minor_radius; 3])?;
         Ok(Self {
             major_radius,
             minor_radius,
@@ -86,5 +91,38 @@ impl Shape<3> for Torus {
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 3] {
         self.at(self.minor_radius, random)
+    }
+}
+
+impl Region<3> for Torus {
+    fn contains(&self, p: [f64; 3]) -> bool {
+        let [x, y, z] = minus(p, self.center);
+        // The place in a slice of the tube, for a minor radius of 1.
+        let out = (length([x, y]) - self.major_radius) / self.minor_radius;
+        let up = z / self.minor_radius;
+        out * out + up * up <= 1.0
+    }
+
+    fn bounds(&self) -> [[f64; 3]; 2] {
+        let wide = self.major_radius + self.minor_radius;
+        box_at(self.center, [wide, wide, self.minor_radius])
+    }
+
+    /// Pappus: the area of a slice, times the length of the middle of the tube.
+    fn interior_size(&self) -> Option<f64> {
+        let slice = PI * self.minor_radius * self.major_radius * self.minor_radius;
+        Some(2.0 * PI * slice)
+    }
+
+    fn surface_size(&self) -> Option<f64> {
+        Some(4.0 * PI * PI * self.major_radius * self.minor_radius)
+    }
+
+    fn surface_candidate(&self, random: &mut Uniform) -> Option<([f64; 3], [f64; 3])> {
+        let p = self.surface_point(random);
+        let [x, y, z] = minus(p, self.center);
+        let [cos, sin] = unit([x, y]);
+        let [out, up] = unit([length([x, y]) - self.major_radius, z]);
+        Some((p, [out * cos, out * sin, up]))
     }
 }

@@ -2,8 +2,9 @@ use std::{cmp::Ordering, collections::VecDeque};
 
 use crate::{
     flat::{edge_point, extent, pick, scale, surrounds, to_limits, triangle_point, turn, THINNEST},
+    region::{box_around, edge_length, edge_normal, is_in_outline},
     shape::check_vertices,
-    Shape, ShapeError, Uniform,
+    Region, Shape, ShapeError, Uniform,
 };
 
 /// A polygon in 2D, given by its vertices in order. Its boundary is the
@@ -132,6 +133,33 @@ impl Shape<2> for Polygon {
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 2] {
         edge_point(self.edges[pick(&self.edge_limits, random)], random)
+    }
+}
+
+impl Region<2> for Polygon {
+    /// The time grows with the number of edges.
+    fn contains(&self, p: [f64; 2]) -> bool {
+        is_in_outline(self.edges.iter().copied(), p)
+    }
+
+    fn bounds(&self) -> [[f64; 2]; 2] {
+        box_around(&self.vertices)
+    }
+
+    fn interior_size(&self) -> Option<f64> {
+        let mut scaled = self.triangles.clone();
+        let power = scale(scaled.as_flattened_mut());
+        let double_area: f64 = scaled.iter().map(|t| turn(*t)).sum();
+        Some(double_area / 2.0 * power * power)
+    }
+
+    fn surface_size(&self) -> Option<f64> {
+        Some(self.edges.iter().map(|edge| edge_length(*edge)).sum())
+    }
+
+    fn surface_candidate(&self, random: &mut Uniform) -> Option<([f64; 2], [f64; 2])> {
+        let edge = self.edges[pick(&self.edge_limits, random)];
+        Some((edge_point(edge, random), edge_normal(edge)))
     }
 }
 

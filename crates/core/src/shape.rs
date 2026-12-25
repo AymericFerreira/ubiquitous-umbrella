@@ -159,6 +159,9 @@ pub enum ShapeError {
     InvalidSize,
     /// A coordinate of the center is infinite or not a number.
     InvalidCenter,
+    /// The center is too far from 0 for the size of the shape. Only a few
+    /// places are left there for its points.
+    TooFarFromZero,
     /// A coordinate of a vertex is infinite or not a number.
     InvalidVertex,
     /// The 3 vertices of a triangle are on one line.
@@ -212,6 +215,10 @@ impl fmt::Display for ShapeError {
             Self::InvalidHeight => "height must be a finite number greater than 0",
             Self::InvalidSize => "size must contain only finite numbers greater than 0",
             Self::InvalidCenter => "center must contain only finite numbers",
+            Self::TooFarFromZero => {
+                "the center is too far from 0 for the size of the shape: numbers are rounded, so \
+                 only a few places are left for the points. Move the shape closer to 0"
+            }
             Self::InvalidVertex => "vertices must contain only finite numbers",
             Self::FlatTriangle => "the 3 vertices of a triangle must not be on one line",
             Self::FlatTetrahedron => "the 4 vertices of a tetrahedron must not be in one plane",

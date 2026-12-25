@@ -10,6 +10,7 @@
 //! ```
 
 mod capsule;
+mod carlson;
 mod cone;
 mod cuboid;
 mod cylinder;
@@ -22,6 +23,7 @@ mod mesh;
 mod polygon;
 mod random;
 mod rectangle;
+mod region;
 mod shape;
 mod solid;
 mod sphere;
@@ -40,6 +42,7 @@ pub use mesh::Mesh;
 pub use polygon::Polygon;
 pub use random::Uniform;
 pub use rectangle::Rectangle;
+pub use region::Region;
 pub use shape::{Shape, ShapeError, BLOCK};
 pub use sphere::Sphere;
 pub use tetrahedron::Tetrahedron;

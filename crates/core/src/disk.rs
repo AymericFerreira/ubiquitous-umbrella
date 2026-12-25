@@ -1,7 +1,10 @@
+use std::f64::consts::{PI, TAU};
+
 use crate::{
     math::sin_cos_turn,
+    region::{box_at, check_distance, unit},
     shape::{check_center, check_radius},
-    Shape, ShapeError, Uniform,
+    Region, Shape, ShapeError, Uniform,
 };
 
 /// A disk in 2D. Its boundary is the circle.
@@ -16,6 +19,7 @@ impl Disk {
     pub fn new(radius: f64, center: [f64; 2]) -> Result<Self, ShapeError> {
         check_radius(radius)?;
         check_center(&center)?;
+        check_distance(&center, &[2.0 * radius; 2])?;
         Ok(Self { radius, center })
     }
 
@@ -48,5 +52,29 @@ impl Shape<2> for Disk {
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 2] {
         self.at(self.radius, random.unit())
+    }
+}
+
+impl Region<2> for Disk {
+    fn contains(&self, p: [f64; 2]) -> bool {
+        let [x, y] = [0, 1].map(|i| (p[i] - self.center[i]) / self.radius);
+        x * x + y * y <= 1.0
+    }
+
+    fn bounds(&self) -> [[f64; 2]; 2] {
+        box_at(self.center, [self.radius; 2])
+    }
+
+    fn interior_size(&self) -> Option<f64> {
+        Some(PI * self.radius * self.radius)
+    }
+
+    fn surface_size(&self) -> Option<f64> {
+        Some(TAU * self.radius)
+    }
+
+    fn surface_candidate(&self, random: &mut Uniform) -> Option<([f64; 2], [f64; 2])> {
+        let p = self.surface_point(random);
+        Some((p, unit([0, 1].map(|i| p[i] - self.center[i]))))
     }
 }

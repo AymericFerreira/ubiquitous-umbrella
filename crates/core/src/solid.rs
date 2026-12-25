@@ -19,6 +19,8 @@
 //! Cells are cut in two until few points need a test. Only basic operations
 //! are used here, so every system makes the same boxes.
 
+mod size;
+
 use std::{cmp::Ordering, collections::BinaryHeap};
 
 use crate::{

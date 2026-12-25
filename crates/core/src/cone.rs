@@ -1,7 +1,11 @@
+use std::f64::consts::PI;
+
 use crate::{
+    flat::minus,
     math::{cube_root, sin_cos_turn},
+    region::{along, box_at, check_distance, length, unit},
     shape::{check_center, check_height, check_radius},
-    Shape, ShapeError, Uniform,
+    Region, Shape, ShapeError, Uniform,
 };
 
 /// A cone in 3D, with its axis along z and its tip at the top.
@@ -25,6 +29,7 @@ impl Cone {
         check_radius(radius)?;
         check_height(height)?;
         check_center(&center)?;
+        check_distance(&center, &[2.0 * radius, 2.0 * radius, height])?;
         // The side is πrs, where s is the distance from the rim to the tip.
         // The base is πr². So their ratio is s / r.
         let slope = 1.0f64.hypot(height / radius);
@@ -57,6 +62,16 @@ impl Cone {
         self.side
     }
 
+    /// Returns a point of the surface, and tells if it is on the side.
+    #[inline]
+    fn on_surface(&self, random: &mut Uniform) -> ([f64; 3], bool) {
+        let on_side = random.unit() < self.side;
+        let share = random.unit().sqrt();
+        let level = if on_side { 0.5 - share } else { -0.5 };
+        let p = self.at(self.radius * share, random.unit(), level);
+        (p, on_side)
+    }
+
     /// `level` goes from -0.5 at the base to 0.5 at the tip.
     #[inline]
     fn at(&self, r: f64, turn: f64, level: f64) -> [f64; 3] {
@@ -84,9 +99,43 @@ impl Shape<3> for Cone {
     /// The area of the base grows like r². So both need the same square root.
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 3] {
-        let on_side = random.unit() < self.side;
-        let share = random.unit().sqrt();
-        let level = if on_side { 0.5 - share } else { -0.5 };
-        self.at(self.radius * share, random.unit(), level)
+        self.on_surface(random).0
+    }
+}
+
+impl Region<3> for Cone {
+    fn contains(&self, p: [f64; 3]) -> bool {
+        let [x, y, z] = minus(p, self.center);
+        // The radius of a slice grows like the distance to the tip.
+        let from_tip = 0.5 - z / self.height;
+        let [x, y] = [x, y].map(|v| v / self.radius);
+        (0.0..=1.0).contains(&from_tip) && x * x + y * y <= from_tip * from_tip
+    }
+
+    fn bounds(&self) -> [[f64; 3]; 2] {
+        box_at(self.center, [self.radius, self.radius, self.height / 2.0])
+    }
+
+    fn interior_size(&self) -> Option<f64> {
+        Some(PI / 3.0 * self.radius * self.height * self.radius)
+    }
+
+    fn surface_size(&self) -> Option<f64> {
+        let slope = length([self.radius, self.height]);
+        Some(PI * self.radius * (self.radius + slope))
+    }
+
+    fn surface_candidate(&self, random: &mut Uniform) -> Option<([f64; 3], [f64; 3])> {
+        let (p, on_side) = self.on_surface(random);
+        let normal = if on_side {
+            // Going out by the height goes up by the radius.
+            let [x, y, _] = minus(p, self.center);
+            let [x, y] = unit([x, y]);
+            let [out, up] = unit([self.height, self.radius]);
+            [x * out, y * out, up]
+        } else {
+            along(2, -1.0)
+        };
+        Some((p, normal))
     }
 }

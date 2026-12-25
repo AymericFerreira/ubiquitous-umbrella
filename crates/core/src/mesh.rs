@@ -1,3 +1,6 @@
+mod lookup;
+mod region;
+
 use std::collections::{HashMap, HashSet};
 
 use crate::{
@@ -11,6 +14,7 @@ use crate::{
     solid::Solid,
     Shape, ShapeError, Uniform,
 };
+use lookup::Lookup;
 
 /// The corners of a face can be this far from its plane, as a share of the
 /// size of the mesh. Files often keep only 6 or 7 digits, so the corners of a
@@ -42,6 +46,8 @@ pub struct Mesh {
     /// Share of the surface taken by each triangle and the ones before it.
     triangle_limits: Vec<f64>,
     interior: Result<Interior, ShapeError>,
+    /// Finds the triangles near a point. Only a mesh with an interior has it.
+    lookup: Option<Lookup>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -190,11 +196,14 @@ impl Mesh {
             return Err(ShapeError::FlatMesh);
         }
         to_limits(&mut triangle_limits);
+        let interior = interior(&corners);
+        let triangles: Vec<_> = triangles.iter().map(|t| t.map(|i| vertices[i])).collect();
         Ok(Self {
             vertices: vertices.to_vec(),
-            triangles: triangles.iter().map(|t| t.map(|i| vertices[i])).collect(),
+            lookup: interior.is_ok().then(|| Lookup::new(&triangles)),
+            triangles,
             triangle_limits,
-            interior: interior(&corners),
+            interior,
         })
     }
 

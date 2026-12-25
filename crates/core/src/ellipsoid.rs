@@ -1,7 +1,12 @@
+use std::f64::consts::PI;
+
 use crate::{
+    carlson::mean_factor,
+    flat::{dot, minus},
     math::{cube_root, sin_cos_turn},
+    region::{box_at, check_distance, product, unit},
     shape::{check_center, check_radii},
-    Shape, ShapeError, Uniform,
+    Region, Shape, ShapeError, Uniform,
 };
 
 /// An ellipsoid in 3D, with its axes along x, y and z. Its interior is the
@@ -24,6 +29,7 @@ impl Ellipsoid {
     pub fn new(radii: [f64; 3], center: [f64; 3]) -> Result<Self, ShapeError> {
         check_radii(&radii)?;
         check_center(&center)?;
+        check_distance(&center, &radii.map(|r| 2.0 * r))?;
         let smallest = radii[0].min(radii[1]).min(radii[2]);
         let ratios = radii.map(|r| smallest / r);
         let squares = ratios.map(|r| r * r);
@@ -69,6 +75,14 @@ impl Ellipsoid {
     #[doc(hidden)]
     pub fn mean_square(&self) -> f64 {
         self.mean_square
+    }
+
+    /// The surface if the area factor of `candidate` was 1 everywhere: the area
+    /// of the unit sphere, times the two largest radii.
+    fn largest_surface(&self) -> f64 {
+        let [a, b, c] = self.radii;
+        let middle = a.min(b).max(a.max(b).min(c));
+        4.0 * PI * middle * a.max(b).max(c)
     }
 
     /// Stretches a point of the unit ball.
@@ -154,5 +168,41 @@ impl Shape<3> for Ellipsoid {
             Some(point) => point,
             None => self.try_again(random.detour()),
         }
+    }
+}
+
+impl Region<3> for Ellipsoid {
+    fn contains(&self, p: [f64; 3]) -> bool {
+        let p = minus(p, self.center);
+        let p = [0, 1, 2].map(|i| p[i] / self.radii[i]);
+        dot(p, p) <= 1.0
+    }
+
+    fn bounds(&self) -> [[f64; 3]; 2] {
+        box_at(self.center, self.radii)
+    }
+
+    fn interior_size(&self) -> Option<f64> {
+        Some(4.0 / 3.0 * PI * product(self.radii))
+    }
+
+    /// The area factor of `candidate` changes from place to place, so this
+    /// needs its mean on the sphere. There is no simple formula for it.
+    fn surface_size(&self) -> Option<f64> {
+        let mean = mean_factor(self.ratios.map(|r| r * r));
+        Some(self.largest_surface() * mean)
+    }
+
+    fn surface_candidate(&self, random: &mut Uniform) -> Option<([f64; 3], [f64; 3])> {
+        let p = self.candidate(random)?;
+        let from_center = minus(p, self.center);
+        let normal = [0, 1, 2].map(|i| from_center[i] / self.radii[i] * self.ratios[i]);
+        Some((p, unit(normal)))
+    }
+
+    /// The candidates have a density of (f² + m) / 2m on the sphere, and stay
+    /// with the chance 2f√m / (f² + m). So f / √m of them stay.
+    fn surface_cover(&self) -> f64 {
+        self.largest_surface() * self.mean_square.sqrt()
     }
 }
