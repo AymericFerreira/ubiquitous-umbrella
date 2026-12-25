@@ -90,7 +90,8 @@ fn main() -> Result<(), ShapeError> {
 ### Use it in R, MATLAB or Octave
 
 The shapes have the same names as in Python.
-`Mesh` and the holes of a `Polygon` are not there yet.
+The same seed gives the same points.
+One thing is different: the faces of a `Mesh` count the vertices from 1, and not from 0.
 
 - [Package for R](bindings/r/README.md)
 - [Package for MATLAB and Octave](bindings/matlab/README.md).
