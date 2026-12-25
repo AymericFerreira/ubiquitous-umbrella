@@ -99,7 +99,7 @@ The shapes have the same names as in Python.
 ### On the GPU (experimental)
 
 [`crates/gpu`](crates/gpu) makes the points on the graphics card.
-It has all the shapes except `Mesh`, and it does not know the holes of a `Polygon`.
+It has all the shapes except `Mesh`.
 [`crates/viewer`](crates/viewer/README.md) shows them in a window while they are created.
 Both are Rust only, and they are not part of the Python package.
 They were tested on one computer only, with an NVIDIA card on Linux, and they can still change.

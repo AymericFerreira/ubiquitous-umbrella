@@ -297,10 +297,14 @@ impl Describe for Polygon {
     }
 
     fn parts(&self, surface: bool) -> Result<Vec<Part>, Error> {
-        let vertices = self.vertices();
-        if vertices.len() > MAX_VERTICES {
+        // The outline, then the holes. The limits of the edges follow the
+        // same order.
+        let rings =
+            || std::iter::once(self.vertices()).chain(self.holes().iter().map(Vec::as_slice));
+        let vertices: usize = rings().map(<[_]>::len).sum();
+        if vertices > MAX_VERTICES {
             return Err(Error::TooManyVertices {
-                asked: vertices.len(),
+                asked: vertices,
                 max: MAX_VERTICES,
             });
         }
@@ -316,9 +320,9 @@ impl Describe for Polygon {
             }
         };
         Ok(if surface {
-            let next = vertices.iter().cycle().skip(1);
-            let edges = vertices.iter().zip(next).zip(self.edge_limits());
+            let edges = rings().flat_map(|ring| ring.iter().zip(ring.iter().cycle().skip(1)));
             edges
+                .zip(self.edge_limits())
                 .map(|((from, to), limit)| part(*limit, *from, [*to, *from]))
                 .collect()
         } else {

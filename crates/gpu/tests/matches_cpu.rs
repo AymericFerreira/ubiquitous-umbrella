@@ -405,6 +405,11 @@ fn star(vertices: usize, center: [f64; 2]) -> Polygon {
 fn polygon() {
     let crown = [[0.0, 0.0], [6.0, 0.0], [6.0, 3.0], [3.0, 0.6], [0.0, 3.0]];
     check("polygon", &Polygon::new(&crown).unwrap(), 6.0);
+    let square = |x: f64, y: f64| [[x, y], [x + 1.0, y], [x + 1.0, y + 1.0], [x, y + 1.0]];
+    let outline = [[0.0, 0.0], [5.0, 0.0], [5.0, 5.0], [0.0, 5.0]];
+    let holes = [square(1.0, 1.0), square(3.0, 2.5)];
+    let with_holes = Polygon::with_holes(&outline, &holes).unwrap();
+    check("polygon with holes", &with_holes, 6.0);
     let single = [[0.0, 0.0], [0.3, 0.9], [1.0, 0.1]];
     check(
         "polygon with 3 vertices",
