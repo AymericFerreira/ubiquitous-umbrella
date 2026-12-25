@@ -258,6 +258,9 @@ s, t = np.where(outside, 1 - s, s), np.where(outside, 1 - t, t)
 points = a + s * (b - a) + t * (c - a)
 ```
 
+The package does this for you: see the [mesh](Mesh.md) lesson.
+It also fills the inside of a closed mesh.
+
 ## Next
 
 - [Polygon](Polygon.md): many triangles in 2D.

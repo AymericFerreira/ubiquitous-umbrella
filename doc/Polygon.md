@@ -23,7 +23,24 @@ print(inside.shape, outline.shape)  # (1000, 2) (1000, 2)
 
 Give the corners in order, in either direction.
 The polygon can be convex or not.
-Its outline must not cross or touch itself, and it cannot have holes.
+Its outline must not cross or touch itself.
+
+A polygon can also have holes.
+Give a list of holes, and the corners of each hole:
+
+```python
+from ubiquitous_umbrella import Polygon
+
+outline = [(0, 0), (4, 0), (4, 4), (0, 4)]
+frame = Polygon(outline, holes=[[(1, 1), (3, 1), (3, 3), (1, 3)]])
+inside = frame.sample_interior(1000, seed=42)
+edges = frame.sample_surface(1000, seed=42)
+print(inside.shape, edges.shape)  # (1000, 2) (1000, 2)
+```
+
+The holes must be inside the outline.
+They must not touch or overlap each other, and they must not touch the outline.
+The surface is then the outline, and also the edges of the holes.
 
 ## Interior
 
@@ -171,6 +188,8 @@ It needs an outline that does not cross itself.
 A polygon with $n$ corners always gives $n - 2$ triangles.
 
 The package uses this method.
+A hole is first joined to the outline by a bridge: an edge that we follow to the hole, and follow back after a full turn around it.
+Then there is only one outline, and the method above works.
 The code is longer than the other examples, because it must handle special cases, such as 3 corners on one line.
 You can read it in [polygon.rs](../crates/core/src/polygon.rs).
 
@@ -258,6 +277,7 @@ points = np.column_stack([x, y])
 
 - [Triangle](Triangle.md): the folding trick, and meshes in 3D.
 - [Tetrahedron](Tetrahedron.md): the same family of ideas in 3D.
+- [Mesh](Mesh.md): solids with any number of flat faces.
 - [Uniformity](Uniformity.md): how to check that points are uniform.
 - [All lessons](../README.md#shapes-and-lessons)
 

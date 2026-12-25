@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -40,7 +40,14 @@ class Tetrahedron(_Shape):
     ) -> None: ...
 
 class Polygon(_Shape):
-    def __init__(self, vertices: ArrayLike) -> None: ...
+    def __init__(self, vertices: ArrayLike, holes: Iterable[ArrayLike] | None = None) -> None: ...
+
+class Mesh(_Shape):
+    def __init__(
+        self, vertices: ArrayLike, faces: Iterable[Iterable[int]] | NDArray[np.integer]
+    ) -> None: ...
+    @staticmethod
+    def convex_hull(points: ArrayLike) -> Mesh: ...
 
 class Ellipsoid(_Shape):
     def __init__(

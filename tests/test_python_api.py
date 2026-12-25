@@ -12,6 +12,7 @@ from ubiquitous_umbrella import (
     Cylinder,
     Disk,
     Ellipsoid,
+    Mesh,
     Polygon,
     Rectangle,
     Sphere,
@@ -20,6 +21,12 @@ from ubiquitous_umbrella import (
     Triangle,
     Triangle3D,
 )
+
+# The 8 corners of a box from (3, -7, 11) to (8, -5, 12), and its 6 faces.
+BOX = [(x, y, z) for z in (11, 12) for y in (-7, -5) for x in (3, 8)]
+BOX_FACES = [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]
+SQUARE = [(0, 0), (4, 0), (4, 4), (0, 4)]
+HOLE = [(1, 1), (2, 1), (2, 3), (1, 3)]
 
 # A shape, then the lowest and highest corner of the space it fills.
 SHAPES = [
@@ -40,6 +47,9 @@ SHAPES = [
     (Cone(0.8, 0.6, center=(3, -7, 11)), (2.2, -7.8, 10.7), (3.8, -6.2, 11.3)),
     (Capsule(1, 1.5, center=(3, -7, 11)), (2, -8, 9.25), (4, -6, 12.75)),
     (Triangle3D((3, -7, 11), (5, -6.5, 12), (3.5, -5.5, 10.5)), (3, -7, 10.5), (5, -5.5, 12)),
+    (Polygon(SQUARE, holes=[HOLE, [(3, 1), (3.5, 1), (3, 2)]]), (0, 0), (4, 4)),
+    (Mesh(BOX, BOX_FACES), (3, -7, 11), (8, -5, 12)),
+    (Mesh.convex_hull(BOX), (3, -7, 11), (8, -5, 12)),
 ]
 all_shapes = pytest.mark.parametrize(
     "shape, low, high", SHAPES, ids=lambda v: type(v).__name__ if hasattr(v, "sample_surface") else ""
@@ -113,6 +123,28 @@ def test_bad_number_of_points(shape, low, high):
         (lambda: Capsule(height=0), "height"),
         (lambda: Triangle3D((0, 0, 0), (1, 1, 1), (2, 2, 2)), "one line"),
         (lambda: Triangle3D((0, 0, 0), (1, 0, 0), (0, 1, float("nan"))), "vertices"),
+        (lambda: Polygon(SQUARE, holes=[[(1, 1), (2, 1)]]), "at least 3"),
+        (lambda: Polygon(SQUARE, holes=[[(5, 5), (6, 5), (5, 6)]]), "inside"),
+        (lambda: Polygon(SQUARE, holes=[HOLE, HOLE]), "overlap"),
+        (lambda: Polygon(SQUARE, holes=HOLE), "holes must be a list"),
+        (lambda: Mesh(BOX, []), "at least one face"),
+        (lambda: Mesh([], BOX_FACES), "face 0 .* does not exist"),
+        (lambda: Mesh(BOX, [(0, 1)]), "face 0 .* at least 3"),
+        (lambda: Mesh(BOX, [(0, 1, 2), (0, 1, 8)]), "face 1 .* does not exist"),
+        (lambda: Mesh(BOX, [(0, 1, 2), (2, 1, 0)]), "face 1 .* same vertices"),
+        (lambda: Mesh(BOX, [(0, 1, 2, 7)]), "face 0 .* not flat"),
+        (lambda: Mesh(BOX, [(0, 3, 1, 2)]), "face 0 .* cross"),
+        (lambda: Mesh(BOX, [(0, 0, 1)]), "area"),
+        (lambda: Mesh(BOX, [(0, 1, -1)]), "0 or more"),
+        (lambda: Mesh(BOX, [(0, 1, 2.0)]), "vertex numbers"),
+        (lambda: Mesh(BOX, [0, 1, 2]), "vertex numbers"),
+        (lambda: Mesh(BOX, 3), "vertex numbers"),
+        (lambda: Mesh(BOX, np.zeros((2, 3))), "integer array"),
+        (lambda: Mesh(SQUARE, [(0, 1, 2)]), "groups of 3"),
+        (lambda: Mesh.convex_hull(BOX[:4]), "one plane"),
+        (lambda: Mesh.convex_hull(BOX[:3]), "at least 4"),
+        (lambda: Mesh.convex_hull([]), "at least 4"),
+        (lambda: Mesh.convex_hull(SQUARE), "points must be groups of 3"),
     ],
 )
 def test_bad_shapes(create, message):
@@ -133,6 +165,55 @@ def test_polygon_input_types():
         spaced[::2, 1:3],
     ):
         np.testing.assert_array_equal(Polygon(vertices).sample_interior(100, seed=1), expected)
+
+
+def test_polygon_holes_are_empty():
+    square = Polygon(SQUARE, holes=[HOLE])
+    x, y = square.sample_interior(50_000, seed=1).T
+    assert not np.any((x > 1) & (x < 2) & (y > 1) & (y < 3))
+    # The outline is 16 long, and the hole is 6 long.
+    x, y = square.sample_surface(50_000, seed=1).T
+    on_hole = (x > 0.5) & (x < 2.5) & (y > 0.5) & (y < 3.5)
+    assert abs(on_hole.mean() - 6 / 22) < 0.01
+
+
+def test_polygon_without_holes_stays_the_same():
+    expected = Polygon(SQUARE).sample_interior(100, seed=1)
+    for polygon in (Polygon(SQUARE, holes=None), Polygon(SQUARE, []), Polygon(vertices=SQUARE)):
+        np.testing.assert_array_equal(polygon.sample_interior(100, seed=1), expected)
+
+
+def test_mesh_input_types():
+    triangles = [t for a, b, c, d in BOX_FACES for t in ((a, b, c), (a, c, d))]
+    expected = Mesh(BOX, triangles).sample_interior(100, seed=1)
+    for faces in (
+        tuple(triangles),
+        [list(t) for t in triangles],
+        [np.array(t) for t in triangles],
+        np.array(triangles),
+        np.array(triangles, dtype=np.uint8),
+        np.asfortranarray(triangles),
+    ):
+        for vertices in (BOX, np.array(BOX), np.array(BOX, dtype=np.float32)):
+            mesh = Mesh(vertices, faces)
+            np.testing.assert_array_equal(mesh.sample_interior(100, seed=1), expected)
+
+
+def test_open_mesh_has_no_interior():
+    no_lid = Mesh(BOX, BOX_FACES[:1] + BOX_FACES[2:])
+    assert no_lid.sample_surface(1000, seed=1).shape == (1000, 3)
+    for n in (0, 10, 40_000):
+        with pytest.raises(ValueError, match="not closed.* edge between vertices 4 and 5"):
+            no_lid.sample_interior(n)
+
+
+def test_convex_hull_ignores_points_inside():
+    # Inside, on a face, on an edge, and a corner again.
+    hull = Mesh.convex_hull([(4, -6, 11.5), (4, -6, 11), (4, -7, 11), *BOX, BOX[0]])
+    points = hull.sample_interior(50_000, seed=1)
+    np.testing.assert_allclose(points.mean(axis=0), (5.5, -6, 11.5), atol=0.03)
+    # The variance of a uniform number is size² / 12.
+    np.testing.assert_allclose(points.var(axis=0), (25 / 12, 4 / 12, 1 / 12), rtol=0.03)
 
 
 def _many_points(seed):

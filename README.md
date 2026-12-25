@@ -47,6 +47,9 @@ Every shape has the same two functions:
 - `sample_surface` gives points on its boundary.
   For a flat shape, this is the outline.
 
+Only an open `Mesh` has no interior.
+Then `sample_interior` raises an error that gives the reason.
+
 ### See the points
 
 ```python
@@ -87,6 +90,7 @@ fn main() -> Result<(), ShapeError> {
 ### Use it in R, MATLAB or Octave
 
 The shapes have the same names as in Python.
+`Mesh` and the holes of a `Polygon` are not there yet.
 
 - [Package for R](bindings/r/README.md)
 - [Package for MATLAB and Octave](bindings/matlab/README.md).
@@ -94,7 +98,8 @@ The shapes have the same names as in Python.
 
 ### On the GPU (experimental)
 
-[`crates/gpu`](crates/gpu) makes the points of all the shapes on the graphics card.
+[`crates/gpu`](crates/gpu) makes the points on the graphics card.
+It has all the shapes except `Mesh`, and it does not know the holes of a `Polygon`.
 [`crates/viewer`](crates/viewer/README.md) shows them in a window while they are created.
 Both are Rust only, and they are not part of the Python package.
 They were tested on one computer only, with an NVIDIA card on Linux, and they can still change.
@@ -109,7 +114,7 @@ If you are new to this, start with the disk.
 | [Disk](doc/Disk.md) | 2D | `Disk(radius, center)` |
 | [Rectangle](doc/Rectangle.md) | 2D | `Rectangle(size, center)` |
 | [Triangle](doc/Triangle.md) | 2D | `Triangle(a, b, c)` |
-| [Polygon](doc/Polygon.md) | 2D | `Polygon(vertices)` |
+| [Polygon](doc/Polygon.md) | 2D | `Polygon(vertices)` or `Polygon(vertices, holes)` |
 | [Sphere](doc/Sphere.md) | 3D | `Sphere(radius, center)` |
 | [Cuboid](doc/Cuboid.md) | 3D | `Cuboid(size, center)` |
 | [Cylinder](doc/Cylinder.md) | 3D | `Cylinder(radius, height, center)` |
@@ -119,6 +124,11 @@ If you are new to this, start with the disk.
 | [Torus](doc/Torus.md) | 3D | `Torus(major_radius, minor_radius, center)` |
 | [Tetrahedron](doc/Tetrahedron.md) | 3D | `Tetrahedron(a, b, c, d)` |
 | [Triangle in 3D](doc/Triangle.md#a-triangle-in-3d-and-meshes) | 3D | `Triangle3D(a, b, c)` |
+| [Any convex solid](doc/Mesh.md) | 3D | `Mesh.convex_hull(points)` |
+| [Any solid or surface with flat faces](doc/Mesh.md) | 3D | `Mesh(vertices, faces)` |
+
+For a convex solid, the corners are enough.
+A solid with inward corners, holes or cavities also needs its faces, because the corners do not tell where the faces are.
 
 One more lesson explains [how to check that points are uniform](doc/Uniformity.md).
 

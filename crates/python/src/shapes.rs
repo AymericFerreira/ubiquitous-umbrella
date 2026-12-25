@@ -39,8 +39,12 @@ fn sample<'py, const D: usize>(
     Ok(array)
 }
 
-/// Reads vertices from any array or sequence of pairs.
-fn vertices_2d(vertices: &Bound<'_, PyAny>) -> PyResult<Vec<[f64; 2]>> {
+/// Reads vertices from any array or sequence with D numbers for each vertex.
+/// The name is for the error message.
+fn read_vertices<const D: usize>(
+    vertices: &Bound<'_, PyAny>,
+    name: &str,
+) -> PyResult<Vec<[f64; D]>> {
     // numpy.array makes a copy without gaps, whatever the input is.
     let py = vertices.py();
     let numpy = py.import("numpy")?;
@@ -51,12 +55,32 @@ fn vertices_2d(vertices: &Bound<'_, PyAny>) -> PyResult<Vec<[f64; 2]>> {
         .call_method("array", (vertices,), Some(&options))?
         .cast_into::<PyArrayDyn<f64>>()?;
     let array = array.try_readonly()?;
-    if !array.is_empty() && !matches!(array.shape(), [_, 2]) {
-        return Err(PyValueError::new_err(
-            "vertices must be pairs of numbers, or an array of shape (n, 2)",
-        ));
+    if !array.is_empty() && !matches!(array.shape(), [_, width] if *width == D) {
+        let group = if D == 2 { "pairs" } else { "groups of 3" };
+        return Err(PyValueError::new_err(format!(
+            "{name} must be {group} of numbers, or an array of shape (n, {D})"
+        )));
     }
-    Ok(array.as_slice()?.as_chunks::<2>().0.to_vec())
+    Ok(array.as_slice()?.as_chunks::<D>().0.to_vec())
+}
+
+/// Reads lists of vertex numbers, or an integer array with one face per row.
+fn read_faces(faces: &Bound<'_, PyAny>) -> PyResult<Vec<Vec<usize>>> {
+    // A list of whole numbers is much faster to read than an array.
+    let list = match faces.getattr("tolist") {
+        Ok(to_list) => to_list.call0()?,
+        Err(_) => faces.clone(),
+    };
+    let read = || -> PyResult<Vec<Vec<usize>>> {
+        list.try_iter()?
+            .map(|face| face?.try_iter()?.map(|i| i?.extract()).collect())
+            .collect()
+    };
+    read().map_err(|_| {
+        PyValueError::new_err(
+            "faces must be lists of vertex numbers (0 or more), or an integer array of shape (m, 3)",
+        )
+    })
 }
 
 /// Defines a Python class for a shape. Only the constructor is different.
@@ -78,6 +102,7 @@ macro_rules! shape_class {
                 n: usize,
                 seed: Option<u64>,
             ) -> PyResult<Bound<'py, PyArray2<f64>>> {
+                self.0.check_interior().map_err(value_error)?;
                 sample(py, n, seed, |out, seed| self.0.fill_interior(out, seed))
             }
 
@@ -174,17 +199,77 @@ shape_class! {
 
 shape_class! {
     /// A polygon in 2D, given by its vertices in order. Its surface is the
-    /// outline.
+    /// outline, and the outlines of its holes.
     ///
     /// The vertices are pairs of numbers, or an array of shape (n, 2). Do not
     /// repeat the first vertex at the end. The polygon can be convex or not,
     /// but its outline must not cross or touch itself.
+    ///
+    /// The holes are a list. Each hole has its own vertices, in the same
+    /// format. The holes must be inside the outline. They must not touch or
+    /// overlap each other, and they must not touch the outline.
     Polygon {
         #[new]
-        fn new(py: Python<'_>, vertices: &Bound<'_, PyAny>) -> PyResult<Self> {
-            let vertices = vertices_2d(vertices)?;
+        #[pyo3(signature = (vertices, holes=None))]
+        fn new(
+            py: Python<'_>,
+            vertices: &Bound<'_, PyAny>,
+            holes: Option<&Bound<'_, PyAny>>,
+        ) -> PyResult<Self> {
+            let vertices = read_vertices(vertices, "vertices")?;
+            let holes = match holes {
+                Some(holes) => holes
+                    .try_iter()?
+                    .map(|hole| read_vertices(&hole?, "holes must be a list, and each hole"))
+                    .collect::<PyResult<Vec<_>>>()?,
+                None => Vec::new(),
+            };
             // Many vertices can take seconds, so let other threads run.
-            py.detach(|| core::Polygon::new(&vertices))
+            py.detach(|| core::Polygon::with_holes(&vertices, &holes))
+                .map(Self)
+                .map_err(value_error)
+        }
+    }
+}
+
+shape_class! {
+    /// A shape in 3D made of flat faces. Its surface is the faces.
+    ///
+    /// The vertices are groups of 3 numbers, or an array of shape (n, 3). Each
+    /// face is a list of 3 or more vertex numbers, counted from 0, in order
+    /// around the face. An integer array of shape (m, 3) is fine too.
+    ///
+    /// The interior exists only when the mesh is closed: each edge belongs to
+    /// 2 faces, or to another even number of faces. Otherwise
+    /// sample_interior raises a ValueError. The surface always works.
+    ///
+    /// The direction of the faces does not matter. A closed surface inside
+    /// another one makes a cavity. Parts must not overlap, and the mesh must
+    /// not cross itself: this is not checked, and the common space then counts
+    /// as outside.
+    Mesh {
+        #[new]
+        fn new(
+            py: Python<'_>,
+            vertices: &Bound<'_, PyAny>,
+            faces: &Bound<'_, PyAny>,
+        ) -> PyResult<Self> {
+            let vertices = read_vertices(vertices, "vertices")?;
+            let faces = read_faces(faces)?;
+            py.detach(|| core::Mesh::new(&vertices, &faces))
+                .map(Self)
+                .map_err(value_error)
+        }
+
+        /// Create the smallest convex solid that holds all the points.
+        ///
+        /// Give only the corners, in any order. Points inside the solid are
+        /// ignored, so it cannot have inward corners, holes or cavities. For
+        /// such a solid, give the faces: Mesh(vertices, faces).
+        #[staticmethod]
+        fn convex_hull(py: Python<'_>, points: &Bound<'_, PyAny>) -> PyResult<Self> {
+            let points = read_vertices(points, "points")?;
+            py.detach(|| core::Mesh::convex_hull(&points))
                 .map(Self)
                 .map_err(value_error)
         }
