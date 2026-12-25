@@ -95,6 +95,8 @@ jobs:
           cd "$RUNNER_TEMP"
           R CMD build "$package"
           R CMD check --no-manual ubiquitousumbrella_*.tar.gz
+      - run: cat "$RUNNER_TEMP"/ubiquitousumbrella.Rcheck/{00install.out,tests/*.Rout.fail} || true
+        if: failure()
 
   octave:
     runs-on: ubuntu-latest
