@@ -1,5 +1,5 @@
 use crate::{
-    batch,
+    batch::{self, Formula},
     math::{cube_root, sin_cos_turn},
     shape::{check_center, check_radii},
     Shape, ShapeError, Uniform,
@@ -78,7 +78,8 @@ impl Ellipsoid {
         [0, 1, 2].map(|i| self.center[i] + self.radii[i] * unit[i])
     }
 
-    /// Makes a point, and decides if it stays.
+    /// Makes a point, and decides if it stays: when the second result is more
+    /// than 0.
     ///
     /// Stretching multiplies a small area by a factor f. In proportion, it is
     /// √(x²a² + y²b² + z²c²), where a, b and c are the `ratios`. So the points
@@ -93,7 +94,7 @@ impl Ellipsoid {
     /// more than 1, because (f - √m)² is never less than 0. It is best when m
     /// is the mean of f²: then at least 86 % of the points stay.
     #[inline(always)]
-    fn candidate(&self, [law, height, turn, keep]: [f64; 4]) -> ([f64; 3], bool) {
+    fn candidate(&self, [law, height, turn, keep]: [f64; 4]) -> ([f64; 3], f64) {
         let height = 2.0 * height - 1.0;
         let is_even = law < self.law_limits[0];
         // The other laws need a density like the square of the height, so a
@@ -109,15 +110,16 @@ impl Ellipsoid {
         };
         let [x, y, z] = [0, 1, 2].map(|i| unit[i] * self.ratios[i]);
         let square = x * x + y * y + z * z;
-        let stays = keep * (square + self.mean_square) < 2.0 * (square * self.mean_square).sqrt();
-        (self.at(unit), stays)
+        let margin = 2.0 * (square * self.mean_square).sqrt() - keep * (square + self.mean_square);
+        (self.at(unit), margin)
     }
 
     /// Goes on for a point whose first candidate was refused.
     #[cold]
     fn try_again(&self, mut random: Uniform) -> [f64; 3] {
         loop {
-            if let (point, true) = self.candidate(random.units()) {
+            let (point, margin) = self.candidate(random.units());
+            if margin > 0.0 {
                 return point;
             }
         }
@@ -129,6 +131,16 @@ impl Ellipsoid {
     fn inside(&self, [share, height, turn]: [f64; 3]) -> [f64; 3] {
         let r = cube_root(share);
         self.at(sphere_point(2.0 * height - 1.0, turn).map(|v| r * v))
+    }
+}
+
+/// [`Ellipsoid::candidate`], for a fast loop.
+struct Candidate;
+
+impl Formula<Ellipsoid, 4, ([f64; 3], f64)> for Candidate {
+    #[inline(always)]
+    fn compute(&self, ellipsoid: &Ellipsoid, numbers: [f64; 4]) -> ([f64; 3], f64) {
+        ellipsoid.candidate(numbers)
     }
 }
 
@@ -151,22 +163,19 @@ impl Shape<3> for Ellipsoid {
     /// place, and a GPU can compute each point alone.
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 3] {
-        match self.candidate(random.units()) {
-            (point, true) => point,
-            _ => self.try_again(random.detour()),
+        let (point, margin) = self.candidate(random.units());
+        if margin > 0.0 {
+            point
+        } else {
+            self.try_again(random.detour())
         }
     }
 
     fn interior_points(&self, random: &mut Uniform, out: &mut [[f64; 3]]) {
-        batch::fill(random, out, |numbers| self.inside(numbers));
+        batch::fill(self, random, out, Self::inside);
     }
 
     fn surface_points(&self, random: &mut Uniform, out: &mut [[f64; 3]]) {
-        batch::fill_or_retry(
-            random,
-            out,
-            |numbers| self.candidate(numbers),
-            |detour| self.try_again(detour),
-        );
+        batch::fill_or_retry(self, random, out, Candidate, Self::try_again);
     }
 }

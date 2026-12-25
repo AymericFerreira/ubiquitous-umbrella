@@ -70,10 +70,10 @@ impl Shape<3> for Sphere {
     }
 
     fn interior_points(&self, random: &mut Uniform, out: &mut [[f64; 3]]) {
-        batch::fill(random, out, |numbers| self.inside(numbers));
+        batch::fill(self, random, out, Self::inside);
     }
 
     fn surface_points(&self, random: &mut Uniform, out: &mut [[f64; 3]]) {
-        batch::fill(random, out, |numbers| self.on_surface(numbers));
+        batch::fill(self, random, out, Self::on_surface);
     }
 }
