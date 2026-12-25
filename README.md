@@ -50,6 +50,24 @@ Every shape has the same two functions:
 Only an open `Mesh` has no interior.
 Then `sample_interior` raises an error that gives the reason.
 
+A shape can also tell more about itself:
+
+- `contains` takes an array of points, and tells which ones are inside.
+- `bounds` gives the lowest and the highest corner of a box around the shape.
+- `interior_size` gives the area in 2D, and the volume in 3D.
+- `surface_size` gives the length of the outline in 2D, and the area in 3D.
+
+And you can make new shapes from other shapes:
+
+```python
+from ubiquitous_umbrella import Cuboid, Cylinder
+
+drilled = Cuboid(size=(2, 2, 1)) - Cylinder(radius=0.5, height=3)
+print(drilled.sample_surface(1000, seed=42).shape)  # (1000, 3)
+```
+
+The lesson about [combining shapes](doc/Combine.md) has the details.
+
 ### See the points
 
 ```python
@@ -86,6 +104,9 @@ fn main() -> Result<(), ShapeError> {
     Ok(())
 }
 ```
+
+In Rust, `Combined::union`, `Combined::intersection` and `Combined::difference` make new shapes.
+The trait `Region` has `contains`, `bounds` and the sizes.
 
 ### Use it in R, MATLAB or Octave
 
@@ -127,6 +148,7 @@ If you are new to this, start with the disk.
 | [Triangle in 3D](doc/Triangle.md#a-triangle-in-3d-and-meshes) | 3D | `Triangle3D(a, b, c)` |
 | [Any convex solid](doc/Mesh.md) | 3D | `Mesh.convex_hull(points)` |
 | [Any solid or surface with flat faces](doc/Mesh.md) | 3D | `Mesh(vertices, faces)` |
+| [Shapes made from other shapes](doc/Combine.md) | 2D and 3D | `a \| b`, `a & b`, `a - b` |
 
 For a convex solid, the corners are enough.
 A solid with inward corners, holes or cavities also needs its faces, because the corners do not tell where the faces are.
