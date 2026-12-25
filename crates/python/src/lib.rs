@@ -1,5 +1,6 @@
 //! Python API. All the math is in the `ubiquitous-umbrella` crate.
 
+mod combine;
 mod pool;
 mod shapes;
 
@@ -7,7 +8,7 @@ mod shapes;
 mod _core {
     #[pymodule_export]
     use crate::shapes::{
-        Capsule, Cone, Cuboid, Cylinder, Disk, Ellipsoid, Mesh, Polygon, Rectangle, Sphere,
-        Tetrahedron, Torus, Triangle, Triangle3D,
+        Capsule, Combined2D, Combined3D, Cone, Cuboid, Cylinder, Disk, Ellipsoid, Mesh, Polygon,
+        Rectangle, Sphere, Tetrahedron, Torus, Triangle, Triangle3D,
     };
 }

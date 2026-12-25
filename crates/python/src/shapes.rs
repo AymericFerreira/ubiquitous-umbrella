@@ -1,12 +1,23 @@
-use numpy::{PyArray2, PyArrayDyn, PyArrayMethods, PyUntypedArrayMethods};
+use std::sync::Arc;
+
+use numpy::{PyArray1, PyArray2, PyArrayDyn, PyArrayMethods, PyUntypedArrayMethods};
 use pyo3::{
     exceptions::{PyOSError, PyValueError},
     prelude::*,
     types::PyDict,
 };
-use ubiquitous_umbrella::{self as core, Shape};
+use ubiquitous_umbrella::{Region, Shape};
 
-fn value_error(error: core::ShapeError) -> PyErr {
+use crate::combine::{self, AnyShape, Operation};
+
+/// The Rust shapes, with the names of the Python classes.
+mod core {
+    pub use ubiquitous_umbrella::*;
+    pub type Combined2D = Combined<2>;
+    pub type Combined3D = Combined<3>;
+}
+
+pub fn value_error(error: core::ShapeError) -> PyErr {
     PyValueError::new_err(error.to_string())
 }
 
@@ -88,7 +99,19 @@ macro_rules! shape_class {
     ($(#[$doc:meta])* $name:ident { $($constructor:tt)* }) => {
         $(#[$doc])*
         #[pyclass(frozen)]
-        pub struct $name(core::$name);
+        pub struct $name(Arc<core::$name>);
+
+        impl From<core::$name> for $name {
+            fn from(shape: core::$name) -> Self {
+                Self(Arc::new(shape))
+            }
+        }
+
+        impl $name {
+            fn any(&self) -> AnyShape {
+                AnyShape::from(self.0.clone() as Arc<dyn Region<_>>)
+            }
+        }
 
         #[pymethods]
         impl $name {
@@ -116,6 +139,65 @@ macro_rules! shape_class {
             ) -> PyResult<Bound<'py, PyArray2<f64>>> {
                 sample(py, n, seed, |out, seed| self.0.fill_surface(out, seed))
             }
+
+            /// Tell for each point if it is inside the shape.
+            ///
+            /// The points are an array with one point per row. The result is
+            /// an array of n booleans. Very close to the boundary, rounding
+            /// can give one answer or the other.
+            fn contains<'py>(
+                &self,
+                py: Python<'py>,
+                points: &Bound<'py, PyAny>,
+            ) -> PyResult<Bound<'py, PyArray1<bool>>> {
+                combine::contains(py, &*self.0, &read_vertices(points, "points")?)
+            }
+
+            /// Return the lowest and the highest corner of a box around the
+            /// shape, as the 2 rows of an array.
+            ///
+            /// It is the smallest box with sides along the axes. Only for a
+            /// combination of shapes, it can be larger than needed.
+            fn bounds<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
+                combine::bounds(py, &*self.0)
+            }
+
+            /// Return the size of the interior: an area in 2D, a volume in 3D.
+            ///
+            /// It is None when no exact size is known: for a combination of
+            /// shapes, and for a closed Mesh that is not a convex hull. See
+            /// interior_size_bounds.
+            fn interior_size(&self) -> Option<f64> {
+                self.0.interior_size()
+            }
+
+            /// Return two numbers. The size of the interior is between them,
+            /// except for rounding. Both are the same when the size is known.
+            fn interior_size_bounds(&self) -> (f64, f64) {
+                self.0.interior_size_bounds().into()
+            }
+
+            /// Return the size of the surface: a length in 2D, an area in 3D.
+            ///
+            /// It is None for a combination of shapes.
+            fn surface_size(&self) -> Option<f64> {
+                self.0.surface_size()
+            }
+
+            /// Join two shapes: the points in at least one of them.
+            fn __or__(&self, other: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+                Operation::Union.apply(self.any(), other)
+            }
+
+            /// Keep the common part: the points in both shapes.
+            fn __and__(&self, other: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+                Operation::Intersection.apply(self.any(), other)
+            }
+
+            /// Remove the other shape from this one.
+            fn __sub__(&self, other: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+                Operation::Difference.apply(self.any(), other)
+            }
         }
     };
 }
@@ -126,7 +208,7 @@ shape_class! {
         #[new]
         #[pyo3(signature = (radius=1.0, center=[0.0, 0.0]))]
         fn new(radius: f64, center: [f64; 2]) -> PyResult<Self> {
-            core::Disk::new(radius, center).map(Self).map_err(value_error)
+            core::Disk::new(radius, center).map(Self::from).map_err(value_error)
         }
     }
 }
@@ -137,7 +219,7 @@ shape_class! {
         #[new]
         #[pyo3(signature = (radius=1.0, center=[0.0, 0.0, 0.0]))]
         fn new(radius: f64, center: [f64; 3]) -> PyResult<Self> {
-            core::Sphere::new(radius, center).map(Self).map_err(value_error)
+            core::Sphere::new(radius, center).map(Self::from).map_err(value_error)
         }
     }
 }
@@ -148,7 +230,7 @@ shape_class! {
         #[new]
         #[pyo3(signature = (size=[1.0, 1.0], center=[0.0, 0.0]))]
         fn new(size: [f64; 2], center: [f64; 2]) -> PyResult<Self> {
-            core::Rectangle::new(size, center).map(Self).map_err(value_error)
+            core::Rectangle::new(size, center).map(Self::from).map_err(value_error)
         }
     }
 }
@@ -159,7 +241,7 @@ shape_class! {
         #[new]
         #[pyo3(signature = (size=[1.0, 1.0, 1.0], center=[0.0, 0.0, 0.0]))]
         fn new(size: [f64; 3], center: [f64; 3]) -> PyResult<Self> {
-            core::Cuboid::new(size, center).map(Self).map_err(value_error)
+            core::Cuboid::new(size, center).map(Self::from).map_err(value_error)
         }
     }
 }
@@ -169,7 +251,7 @@ shape_class! {
     Triangle {
         #[new]
         fn new(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> PyResult<Self> {
-            core::Triangle::new([a, b, c]).map(Self).map_err(value_error)
+            core::Triangle::new([a, b, c]).map(Self::from).map_err(value_error)
         }
     }
 }
@@ -181,7 +263,7 @@ shape_class! {
         #[new]
         #[pyo3(signature = (radius=1.0, height=1.0, center=[0.0, 0.0, 0.0]))]
         fn new(radius: f64, height: f64, center: [f64; 3]) -> PyResult<Self> {
-            core::Cylinder::new(radius, height, center).map(Self).map_err(value_error)
+            core::Cylinder::new(radius, height, center).map(Self::from).map_err(value_error)
         }
     }
 }
@@ -192,7 +274,7 @@ shape_class! {
     Tetrahedron {
         #[new]
         fn new(a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]) -> PyResult<Self> {
-            core::Tetrahedron::new([a, b, c, d]).map(Self).map_err(value_error)
+            core::Tetrahedron::new([a, b, c, d]).map(Self::from).map_err(value_error)
         }
     }
 }
@@ -226,7 +308,7 @@ shape_class! {
             };
             // Many vertices can take seconds, so let other threads run.
             py.detach(|| core::Polygon::with_holes(&vertices, &holes))
-                .map(Self)
+                .map(Self::from)
                 .map_err(value_error)
         }
     }
@@ -257,7 +339,7 @@ shape_class! {
             let vertices = read_vertices(vertices, "vertices")?;
             let faces = read_faces(faces)?;
             py.detach(|| core::Mesh::new(&vertices, &faces))
-                .map(Self)
+                .map(Self::from)
                 .map_err(value_error)
         }
 
@@ -270,7 +352,7 @@ shape_class! {
         fn convex_hull(py: Python<'_>, points: &Bound<'_, PyAny>) -> PyResult<Self> {
             let points = read_vertices(points, "points")?;
             py.detach(|| core::Mesh::convex_hull(&points))
-                .map(Self)
+                .map(Self::from)
                 .map_err(value_error)
         }
     }
@@ -283,7 +365,7 @@ shape_class! {
         #[new]
         #[pyo3(signature = (radii=[1.0, 1.0, 1.0], center=[0.0, 0.0, 0.0]))]
         fn new(radii: [f64; 3], center: [f64; 3]) -> PyResult<Self> {
-            core::Ellipsoid::new(radii, center).map(Self).map_err(value_error)
+            core::Ellipsoid::new(radii, center).map(Self::from).map_err(value_error)
         }
     }
 }
@@ -298,7 +380,7 @@ shape_class! {
         #[new]
         #[pyo3(signature = (major_radius=1.0, minor_radius=0.5, center=[0.0, 0.0, 0.0]))]
         fn new(major_radius: f64, minor_radius: f64, center: [f64; 3]) -> PyResult<Self> {
-            core::Torus::new(major_radius, minor_radius, center).map(Self).map_err(value_error)
+            core::Torus::new(major_radius, minor_radius, center).map(Self::from).map_err(value_error)
         }
     }
 }
@@ -312,7 +394,7 @@ shape_class! {
         #[new]
         #[pyo3(signature = (radius=1.0, height=1.0, center=[0.0, 0.0, 0.0]))]
         fn new(radius: f64, height: f64, center: [f64; 3]) -> PyResult<Self> {
-            core::Cone::new(radius, height, center).map(Self).map_err(value_error)
+            core::Cone::new(radius, height, center).map(Self::from).map_err(value_error)
         }
     }
 }
@@ -328,7 +410,7 @@ shape_class! {
         #[new]
         #[pyo3(signature = (radius=1.0, height=1.0, center=[0.0, 0.0, 0.0]))]
         fn new(radius: f64, height: f64, center: [f64; 3]) -> PyResult<Self> {
-            core::Capsule::new(radius, height, center).map(Self).map_err(value_error)
+            core::Capsule::new(radius, height, center).map(Self::from).map_err(value_error)
         }
     }
 }
@@ -339,7 +421,47 @@ shape_class! {
     Triangle3D {
         #[new]
         fn new(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> PyResult<Self> {
-            core::Triangle3D::new([a, b, c]).map(Self).map_err(value_error)
+            core::Triangle3D::new([a, b, c]).map(Self::from).map_err(value_error)
         }
     }
+}
+
+shape_class! {
+    /// A 2D shape made from other shapes. Create it with an operator:
+    ///
+    /// - a | b joins two shapes: the points in at least one of them.
+    /// - a & b keeps the common part: the points in both shapes.
+    /// - a - b removes the second shape from the first one.
+    ///
+    /// Its surface is the boundary of the result. A combination can be a part
+    /// of another one.
+    Combined2D {}
+}
+
+shape_class! {
+    /// A 3D shape made from other shapes. Create it with an operator:
+    ///
+    /// - a | b joins two shapes: the points in at least one of them.
+    /// - a & b keeps the common part: the points in both shapes.
+    /// - a - b removes the second shape from the first one.
+    ///
+    /// Its surface is the boundary of the result. A combination can be a part
+    /// of another one.
+    Combined3D {}
+}
+
+/// Returns nothing when the object is not a shape of this package.
+pub fn read_shape(object: &Bound<'_, PyAny>) -> Option<AnyShape> {
+    macro_rules! first_match {
+        ($($name:ident)*) => {
+            $(if let Ok(shape) = object.cast::<$name>() {
+                return Some(shape.get().any());
+            })*
+        };
+    }
+    first_match! {
+        Disk Rectangle Triangle Polygon Combined2D
+        Sphere Cuboid Cylinder Cone Capsule Ellipsoid Torus Tetrahedron Mesh Combined3D Triangle3D
+    }
+    None
 }

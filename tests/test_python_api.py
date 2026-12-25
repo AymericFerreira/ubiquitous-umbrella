@@ -50,6 +50,8 @@ SHAPES = [
     (Polygon(SQUARE, holes=[HOLE, [(3, 1), (3.5, 1), (3, 2)]]), (0, 0), (4, 4)),
     (Mesh(BOX, BOX_FACES), (3, -7, 11), (8, -5, 12)),
     (Mesh.convex_hull(BOX), (3, -7, 11), (8, -5, 12)),
+    (Disk(1) | Rectangle((2, 1), center=(1, 0)), (-1, -1), (2, 1)),
+    (Cuboid((2, 2, 1)) - Cylinder(0.5, 3), (-1, -1, -0.5), (1, 1, 0.5)),
 ]
 all_shapes = pytest.mark.parametrize(
     "shape, low, high", SHAPES, ids=lambda v: type(v).__name__ if hasattr(v, "sample_surface") else ""

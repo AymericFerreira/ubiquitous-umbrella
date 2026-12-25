@@ -6,27 +6,46 @@ from numpy.typing import ArrayLike, NDArray
 class _Shape:
     def sample_interior(self, n: int, seed: int | None = None) -> NDArray[np.float64]: ...
     def sample_surface(self, n: int, seed: int | None = None) -> NDArray[np.float64]: ...
+    def contains(self, points: ArrayLike) -> NDArray[np.bool_]: ...
+    def bounds(self) -> NDArray[np.float64]: ...
+    def interior_size(self) -> float | None: ...
+    def interior_size_bounds(self) -> tuple[float, float]: ...
+    def surface_size(self) -> float | None: ...
 
-class Disk(_Shape):
+class _Shape2D(_Shape):
+    def __or__(self, other: _Shape2D) -> Combined2D: ...
+    def __and__(self, other: _Shape2D) -> Combined2D: ...
+    def __sub__(self, other: _Shape2D) -> Combined2D: ...
+
+class _Shape3D(_Shape):
+    def __or__(self, other: _Shape3D) -> Combined3D: ...
+    def __and__(self, other: _Shape3D) -> Combined3D: ...
+    def __sub__(self, other: _Shape3D) -> Combined3D: ...
+
+# Only the operators above make these.
+class Combined2D(_Shape2D): ...
+class Combined3D(_Shape3D): ...
+
+class Disk(_Shape2D):
     def __init__(self, radius: float = 1.0, center: Sequence[float] = (0.0, 0.0)) -> None: ...
 
-class Rectangle(_Shape):
+class Rectangle(_Shape2D):
     def __init__(
         self, size: Sequence[float] = (1.0, 1.0), center: Sequence[float] = (0.0, 0.0)
     ) -> None: ...
 
-class Sphere(_Shape):
+class Sphere(_Shape3D):
     def __init__(self, radius: float = 1.0, center: Sequence[float] = (0.0, 0.0, 0.0)) -> None: ...
 
-class Cuboid(_Shape):
+class Cuboid(_Shape3D):
     def __init__(
         self, size: Sequence[float] = (1.0, 1.0, 1.0), center: Sequence[float] = (0.0, 0.0, 0.0)
     ) -> None: ...
 
-class Triangle(_Shape):
+class Triangle(_Shape2D):
     def __init__(self, a: Sequence[float], b: Sequence[float], c: Sequence[float]) -> None: ...
 
-class Cylinder(_Shape):
+class Cylinder(_Shape3D):
     def __init__(
         self,
         radius: float = 1.0,
@@ -34,27 +53,27 @@ class Cylinder(_Shape):
         center: Sequence[float] = (0.0, 0.0, 0.0),
     ) -> None: ...
 
-class Tetrahedron(_Shape):
+class Tetrahedron(_Shape3D):
     def __init__(
         self, a: Sequence[float], b: Sequence[float], c: Sequence[float], d: Sequence[float]
     ) -> None: ...
 
-class Polygon(_Shape):
+class Polygon(_Shape2D):
     def __init__(self, vertices: ArrayLike, holes: Iterable[ArrayLike] | None = None) -> None: ...
 
-class Mesh(_Shape):
+class Mesh(_Shape3D):
     def __init__(
         self, vertices: ArrayLike, faces: Iterable[Iterable[int]] | NDArray[np.integer]
     ) -> None: ...
     @staticmethod
     def convex_hull(points: ArrayLike) -> Mesh: ...
 
-class Ellipsoid(_Shape):
+class Ellipsoid(_Shape3D):
     def __init__(
         self, radii: Sequence[float] = (1.0, 1.0, 1.0), center: Sequence[float] = (0.0, 0.0, 0.0)
     ) -> None: ...
 
-class Torus(_Shape):
+class Torus(_Shape3D):
     def __init__(
         self,
         major_radius: float = 1.0,
@@ -62,7 +81,7 @@ class Torus(_Shape):
         center: Sequence[float] = (0.0, 0.0, 0.0),
     ) -> None: ...
 
-class Cone(_Shape):
+class Cone(_Shape3D):
     def __init__(
         self,
         radius: float = 1.0,
@@ -70,7 +89,7 @@ class Cone(_Shape):
         center: Sequence[float] = (0.0, 0.0, 0.0),
     ) -> None: ...
 
-class Capsule(_Shape):
+class Capsule(_Shape3D):
     def __init__(
         self,
         radius: float = 1.0,
@@ -78,5 +97,5 @@ class Capsule(_Shape):
         center: Sequence[float] = (0.0, 0.0, 0.0),
     ) -> None: ...
 
-class Triangle3D(_Shape):
+class Triangle3D(_Shape3D):
     def __init__(self, a: Sequence[float], b: Sequence[float], c: Sequence[float]) -> None: ...
