@@ -5,7 +5,7 @@ Ubiquitous Umbrella gives you uniform random points in and on geometric shapes, 
 
 It is two things in one project:
 
-- a **library**, with a core in Rust and a package for Python,
+- a **library**, with a core in Rust and packages for Python, R, MATLAB and Octave,
 - a set of **lessons** that explain the math, the common mistakes, and how to do it yourself with NumPy.
 
 ![Left: points crowd at the center of a disk. Right: points fill the disk evenly.](doc/images/disk_interior.png)
@@ -83,6 +83,14 @@ fn main() -> Result<(), ShapeError> {
     Ok(())
 }
 ```
+
+### Use it in R, MATLAB or Octave
+
+The shapes have the same names as in Python.
+
+- [Package for R](bindings/r/README.md)
+- [Package for MATLAB and Octave](bindings/matlab/README.md).
+  It was not tested with MATLAB yet.
 
 ### On the GPU (experimental)
 
