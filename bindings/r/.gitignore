@@ -1,0 +1,6 @@
+# bootstrap.R makes this copy.
+src/rust/
+*.dll
+*.o
+*.tar.gz
+*.Rcheck/
