@@ -1,3 +1,4 @@
+import Umbrella.Areas
 import Umbrella.Capsule
 import Umbrella.Cone
 import Umbrella.Cuboid
@@ -173,3 +174,7 @@ run_cmd do
 /-- info: 'Umbrella.area_formula' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms Umbrella.area_formula
+
+/-- info: 'Umbrella.sphere_area' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms Umbrella.sphere_area
