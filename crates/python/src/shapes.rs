@@ -8,7 +8,10 @@ use pyo3::{
 };
 use ubiquitous_umbrella::{Region, Shape};
 
-use crate::combine::{self, AnyShape, Operation};
+use crate::{
+    combine::{self, AnyShape, Operation},
+    formula::Formula,
+};
 
 /// The Rust shapes, with the names of the Python classes.
 mod core {
@@ -29,7 +32,7 @@ pub fn value_error(error: core::ShapeError) -> PyErr {
 }
 
 /// Creates an (n, D) array and fills it without holding the GIL.
-fn sample<'py, const D: usize>(
+pub fn sample<'py, const D: usize>(
     py: Python<'py>,
     n: usize,
     seed: Option<u64>,
@@ -59,7 +62,7 @@ fn sample<'py, const D: usize>(
 
 /// Reads vertices from any array or sequence with D numbers for each vertex.
 /// The name is for the error message.
-fn read_vertices<const D: usize>(
+pub fn read_vertices<const D: usize>(
     vertices: &Bound<'_, PyAny>,
     name: &str,
 ) -> PyResult<Vec<[f64; D]>> {
@@ -497,6 +500,7 @@ pub fn read_shape(object: &Bound<'_, PyAny>) -> Option<AnyShape> {
     first_match! {
         Disk Rectangle Triangle Polygon Combined2D
         Sphere Cuboid Cylinder Cone Capsule Ellipsoid Torus Tetrahedron Mesh Combined3D Triangle3D
+        Formula
     }
     None
 }

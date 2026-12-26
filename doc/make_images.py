@@ -20,6 +20,7 @@ from ubiquitous_umbrella import (
     Cylinder,
     Disk,
     Ellipsoid,
+    Formula,
     Polygon,
     Rectangle,
     Sphere,
@@ -859,6 +860,23 @@ def combine_interior():
     save(fig, "combine_interior.png")
 
 
+def formula_surface():
+    rng = np.random.default_rng(SEED)
+    n = 260
+    x, y = rng.uniform((-3.5, -1.5), (3.5, 1.5), (400_000, 2)).T
+    near = np.abs(x**2 / 9 + y**2 - 1) < 0.01
+    layer = np.column_stack([x, y])[near][:n]
+    right = Formula("x^2/9 + y^2 - 1", (-4, -2), (4, 2)).sample_surface(n, seed=SEED)
+
+    fig, axes = plt.subplots(1, 2, figsize=(11, 2.9))
+    for ax, points in zip(axes, (layer, right)):
+        bare(ax, (-3.15, 3.15), (-1.15, 1.15))
+        dots(ax, *points.T, WRONG if points is layer else RIGHT, size=9)
+    title(axes[0], "Wrong: a thin layer", WRONG)
+    title(axes[1], "Right: a height, corrected", RIGHT)
+    save(fig, "formula_surface.png")
+
+
 def uniformity():
     rng = np.random.default_rng(SEED)
     n = 3000
@@ -923,4 +941,5 @@ if __name__ == "__main__":
     capsule_interior()
     capsule_surface()
     combine_interior()
+    formula_surface()
     uniformity()

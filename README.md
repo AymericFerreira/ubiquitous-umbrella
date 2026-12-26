@@ -68,6 +68,19 @@ print(drilled.sample_surface(1000, seed=42).shape)  # (1000, 3)
 
 The lesson about [combining shapes](doc/Combine.md) has the details.
 
+A shape can also come from a formula.
+The formula is below 0 inside the shape, and 0 on its surface:
+
+```python
+from ubiquitous_umbrella import Formula
+
+ball = Formula("x^2 + y^2 + z^2 - 1", low=(-2, -2, -2), high=(2, 2, 2))
+print(ball.sample_surface(1000, seed=42).shape)  # (1000, 3)
+```
+
+The lesson about [formulas](doc/Formula.md) tells what you can write in them.
+This one is not in the packages for R, MATLAB and Octave yet.
+
 ### See the points
 
 ```python
@@ -121,7 +134,7 @@ One thing is different: the faces of a `Mesh` count the vertices from 1, and not
 ### On the GPU (experimental)
 
 [`crates/gpu`](crates/gpu) makes the points on the graphics card.
-It has all the shapes except `Mesh`.
+It has all the shapes except `Mesh` and `Formula`.
 [`crates/viewer`](crates/viewer/README.md) shows them in a window while they are created.
 Both are Rust only, and they are not part of the Python package.
 They were tested on one computer only, with an NVIDIA card on Linux, and they can still change.
@@ -149,6 +162,7 @@ If you are new to this, start with the disk.
 | [Any convex solid](doc/Mesh.md) | 3D | `Mesh.convex_hull(points)` |
 | [Any solid or surface with flat faces](doc/Mesh.md) | 3D | `Mesh(vertices, faces)` |
 | [Shapes made from other shapes](doc/Combine.md) | 2D and 3D | `a \| b`, `a & b`, `a - b` |
+| [Shape from a formula](doc/Formula.md) | 2D and 3D | `Formula(formula, low, high)` |
 
 For a convex solid, the corners are enough.
 A solid with inward corners, holes or cavities also needs its faces, because the corners do not tell where the faces are.

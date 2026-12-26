@@ -11,6 +11,7 @@ mod cuboid;
 mod cylinder;
 mod disk;
 mod ellipsoid;
+mod formula;
 mod mesh;
 mod polygon;
 mod rectangle;
