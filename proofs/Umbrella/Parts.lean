@@ -157,22 +157,22 @@ theorem carries_if3 {Ω E : Type*} [MeasurableSpace Ω] [MeasurableSpace E] {P :
   · intro j k hjk
     fin_cases j <;> fin_cases k <;> first | exact absurd rfl hjk | assumption | (exact AEDisjoint.symm ‹_›)
 
-/-- In Rust, `0.5f64.copysign(x)`: one half, with the sign of `x`. -/
-noncomputable def halfWithSign (x : ℝ) : ℝ := if x < 0 then -0.5 else 0.5
+/-- In Rust, `a.copysign(x)`: the number `a`, with the sign of `x`. -/
+noncomputable def withSign (a x : ℝ) : ℝ := if x < 0 then -a else a
 
 /-- **Two sides of the same size.** The sign of a centered random number picks the side. -/
 theorem carries_two_sides {Ω E : Type*} [MeasurableSpace Ω] [MeasurableSpace E] {P : Measure Ω}
     [SFinite P] {μ : Measure E} {F : ℝ → Ω → E} {S₁ S₂ : Set E} {c : ℝ}
     (h₁ : Carries (F (-0.5)) P c (μ.restrict S₁)) (h₂ : Carries (F 0.5) P c (μ.restrict S₂))
     (hS₁ : NullMeasurableSet S₁ μ) (hS₂ : NullMeasurableSet S₂ μ) (hd : AEDisjoint μ S₁ S₂) :
-    Carries (fun x : ℝ × Ω => F (halfWithSign (x.1 - 0.5)) x.2) (unit.prod P) (c / 2)
+    Carries (fun x : ℝ × Ω => F (withSign 0.5 (x.1 - 0.5)) x.2) (unit.prod P) (c / 2)
       (μ.restrict (S₁ ∪ S₂)) := by
   refine (carries_if (p := 1 / 2) (by norm_num) (by norm_num) (div_nonneg h₁.nonneg two_pos.le) h₁ h₂
     (by ring) (by ring) hS₁ hS₂ hd).congr_fun ?_
   rintro ⟨x, ω⟩
   have : x - 0.5 < 0 ↔ x < 1 / 2 := by constructor <;> intro <;> linarith
-  simp only [halfWithSign, this]
-  split_ifs <;> rfl
+  simp only [withSign, this]
+  split_ifs <;> simp
 
 /-! ## Parts picked with limits, like in `flat.rs` -/
 

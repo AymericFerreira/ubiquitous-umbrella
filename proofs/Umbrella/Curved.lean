@@ -1,4 +1,5 @@
 import Umbrella.Flat
+import Umbrella.Turn
 
 /-!
 # Surfaces made by turning a curve around an axis
@@ -164,5 +165,362 @@ theorem carries_turnCurve {j : ℝ} (hj : 0 < j) (hI : IsOpen I) (hrm : Measurab
     fun p hp => hjw _ hp.1
 
 end
+
+/-! ## Pieces used by the shapes -/
+
+/-- Lengths and areas do not change when a shape moves. -/
+theorem shift_preserving {n : ℕ} (d : ℕ) (c : EuclideanSpace ℝ (Fin n)) :
+    MeasurePreserving (fun x => c + x) (μHE[d] : Measure (EuclideanSpace ℝ (Fin n))) μHE[d] :=
+  IsometryEquiv.measurePreserving_euclideanHausdorffMeasure (IsometryEquiv.addLeft c) d
+
+/-- The distance and the angle of any point. -/
+theorem turn_exists_all (x y : ℝ) :
+    ∃ v, √(x ^ 2 + y ^ 2) * cosTurn v = x ∧ √(x ^ 2 + y ^ 2) * sinTurn v = y := by
+  by_cases h : y = 0 ∧ 0 ≤ x
+  · refine ⟨0, ?_⟩
+    rw [h.1]
+    simp [cosTurn, sinTurn, sqrt_sq h.2]
+  · obtain ⟨v, -, h1, h2⟩ := turn_exists h
+    exact ⟨v, h1, h2⟩
+
+/-- The circle around the axis at distance `r` and at height `z`. -/
+def circle (r z : ℝ) : Set E3 := {p | √(p 0 ^ 2 + p 1 ^ 2) = r ∧ p 2 = z}
+
+/-- A circle has no area. For `r = 0` this is a point. -/
+theorem circle_no_area (r z : ℝ) : μHE[2] (circle r z) = 0 := by
+  refine measure_mono_null (t := turnCurve (fun _ => r) id '' ({z} ×ˢ univ)) ?_
+    (null_image_plane (L := turnCurveDeriv (fun _ => r) (fun _ => 0) fun _ => 1)
+      (fun p _ i => hasStrictFDerivAt_turnCurve (hasStrictDerivAt_const _ _) (hasStrictDerivAt_id _) i)
+      (by rw [Measure.volume_eq_prod, Measure.prod_prod]; simp))
+  rintro p ⟨h1, h2⟩
+  obtain ⟨v, h3, h4⟩ := turn_exists_all (p 0) (p 1)
+  rw [h1] at h3 h4
+  refine ⟨(z, v), ⟨rfl, trivial⟩, ?_⟩
+  ext i
+  fin_cases i <;> simp [turnCurve, h2, h3, h4]
+
+theorem turnCurve_axis (r z : ℝ → ℝ) (t v : ℝ) :
+    turnCurve r z (t, v) 0 ^ 2 + turnCurve r z (t, v) 1 ^ 2 = r t ^ 2 := by
+  simp [turnCurve]
+  linear_combination r t ^ 2 * cos_sq_add_sin_sq_turn v
+
+theorem measurableSet_and {A B : E3 → Prop} (hA : MeasurableSet {p | A p})
+    (hB : MeasurableSet {p | B p}) : MeasurableSet {p | A p ∧ B p} := hA.inter hB
+
+/-- The side of a cylinder with center 0. -/
+def cylinderSide (radius height : ℝ) : Set E3 :=
+  {p | p 0 ^ 2 + p 1 ^ 2 = radius ^ 2 ∧ |p 2| ≤ height / 2}
+
+theorem measurableSet_cylinderSide (radius height : ℝ) : MeasurableSet (cylinderSide radius height) := by
+  unfold cylinderSide
+  exact measurableSet_and (measurableSet_eq_fun (by fun_prop) (by fun_prop))
+    (measurableSet_le (by fun_prop) (by fun_prop))
+
+/-- On the side of a cylinder, the height and the angle are uniform. -/
+theorem carries_cylinderSide {radius height : ℝ} (hr : 0 < radius) (hh : 0 < height) :
+    Carries (turnCurve (fun _ => radius) fun t => height * (t - 0.5)) units2
+      (2 * π * radius * height)⁻¹ (μHE[2].restrict (cylinderSide radius height)) := by
+  have hpi := pi_pos
+  have h := carries_turnCurve (r := fun _ => radius) (z := fun t => height * (t - 0.5))
+    (r' := fun _ => 0) (z' := fun _ => height) (w := fun _ => height) (I := Ioo 0 1)
+    (S := cylinderSide radius height) (N := circle radius (height * 0.5) ∪ circle radius (height * -0.5))
+    (j := 2 * π * radius * height) (by positivity) isOpen_Ioo (by fun_prop) (by fun_prop)
+    (fun t _ => hasStrictDerivAt_const _ _)
+    (fun t _ => by
+      have h : HasStrictDerivAt (fun t : ℝ => t - 0.5) 1 t := (hasStrictDerivAt_id t).sub_const 0.5
+      simpa using h.const_mul height)
+    (fun _ _ => hr) (fun _ _ => hh) (fun _ _ => by ring) continuousOn_const (fun _ _ => rfl)
+    (fun s _ t _ _ e => by have := mul_left_cancel₀ hh.ne' e; linarith) ?_ ?_
+    (measure_union_null (circle_no_area _ _) (circle_no_area _ _))
+  · exact h.congr_source (by rw [units2, unit_eq_Ioo])
+  · rintro t ⟨h0, h1⟩ v
+    refine ⟨turnCurve_axis _ _ t v, ?_⟩
+    change |height * (t - 0.5)| ≤ _
+    rw [abs_le]
+    constructor <;> nlinarith
+  · rintro p ⟨h1, h2⟩
+    have hs : √(p 0 ^ 2 + p 1 ^ 2) = radius := by rw [h1, sqrt_sq hr.le]
+    rw [abs_le] at h2
+    by_cases h3 : p 2 = height * 0.5
+    · exact .inr (.inl ⟨hs, h3⟩)
+    by_cases h4 : p 2 = height * -0.5
+    · exact .inr (.inr ⟨hs, h4⟩)
+    have h5 : p 2 < height * 0.5 := lt_of_le_of_ne (by linarith) h3
+    have h6 : height * -0.5 < p 2 := lt_of_le_of_ne (by linarith) (Ne.symm h4)
+    refine .inl ⟨p 2 / height + 0.5, ⟨?_, ?_⟩, hs.symm, by field_simp; ring⟩
+    · have : -0.5 < p 2 / height := by rw [lt_div_iff₀ hh]; linarith
+      linarith
+    · have : p 2 / height < 0.5 := by rw [div_lt_iff₀ hh]; linarith
+      linarith
+
+/-- A flat end: the disk around the axis at height `z`. -/
+def flatEnd (radius z : ℝ) : Set E3 := {p | p 0 ^ 2 + p 1 ^ 2 ≤ radius ^ 2 ∧ p 2 = z}
+
+theorem measurableSet_flatEnd (radius z : ℝ) : MeasurableSet (flatEnd radius z) := by
+  unfold flatEnd
+  exact measurableSet_and (measurableSet_le (by fun_prop) (by fun_prop))
+    (measurableSet_eq_fun (by fun_prop) (by fun_prop))
+
+theorem hasStrictDerivAt_sqrt_mul (a : ℝ) {t : ℝ} (ht : 0 < t) :
+    HasStrictDerivAt (fun t => a * √t) (a * (1 / (2 * √t))) t :=
+  (hasStrictDerivAt_sqrt ht.ne').const_mul a
+
+/-- On a flat end, the distance needs a square root, like in a disk. -/
+theorem carries_flatEnd {radius : ℝ} (hr : 0 < radius) (z : ℝ) :
+    Carries (turnCurve (fun t => radius * √t) fun _ => z) units2 (π * radius ^ 2)⁻¹
+      (μHE[2].restrict (flatEnd radius z)) := by
+  have hpi := pi_pos
+  have h := carries_turnCurve (r := fun t => radius * √t) (z := fun _ => z)
+    (r' := fun t => radius * (1 / (2 * √t))) (z' := fun _ => 0)
+    (w := fun t => radius * (1 / (2 * √t))) (I := Ioo 0 1)
+    (S := flatEnd radius z) (N := circle 0 z ∪ circle radius z)
+    (j := π * radius ^ 2) (by positivity) isOpen_Ioo (by fun_prop) (by fun_prop)
+    (fun t ht => hasStrictDerivAt_sqrt_mul radius ht.1)
+    (fun t _ => hasStrictDerivAt_const _ _)
+    (fun t ht => by have := sqrt_pos.2 ht.1; positivity)
+    (fun t ht => by have := sqrt_pos.2 ht.1; positivity) (fun _ _ => by ring)
+    (fun t ht => by
+      have := (sqrt_pos.2 ht.1).ne'
+      exact ContinuousAt.continuousWithinAt (by fun_prop (disch := positivity)))
+    (fun t ht => by have := sqrt_pos.2 ht.1; field_simp) ?_ ?_ ?_
+    (measure_union_null (circle_no_area _ _) (circle_no_area _ _))
+  · exact h.congr_source (by rw [units2, unit_eq_Ioo])
+  · intro s hs t ht e _
+    have e' := mul_left_cancel₀ hr.ne' e
+    rw [← sq_sqrt hs.1.le, ← sq_sqrt ht.1.le, e']
+  · rintro t ⟨h0, h1⟩ v
+    refine ⟨?_, rfl⟩
+    rw [turnCurve_axis, mul_pow, sq_sqrt h0.le]
+    have : 0 < radius ^ 2 := by positivity
+    nlinarith
+  · rintro p ⟨h1, h2⟩
+    set s := √(p 0 ^ 2 + p 1 ^ 2) with hs
+    have hs0 : 0 ≤ s := sqrt_nonneg _
+    have hs1 : s ≤ radius := sqrt_le_iff.2 ⟨hr.le, h1⟩
+    rcases hs0.eq_or_lt with h3 | h3
+    · exact .inr (.inl ⟨h3.symm, h2⟩)
+    rcases hs1.eq_or_lt with h4 | h4
+    · exact .inr (.inr ⟨h4, h2⟩)
+    refine .inl ⟨(s / radius) ^ 2, ⟨by positivity, ?_⟩, ?_, h2.symm⟩
+    · exact pow_lt_one₀ (by positivity) ((div_lt_one hr).2 h4) two_ne_zero
+    · rw [sqrt_sq (by positivity)]; field_simp
+
+/-- The side of a cone. The tip is at the height `height / 2`. -/
+def coneSide (radius height : ℝ) : Set E3 :=
+  {p | √(p 0 ^ 2 + p 1 ^ 2) = radius * (1 / 2 - p 2 / height) ∧ -(height / 2) ≤ p 2}
+
+theorem measurableSet_coneSide (radius height : ℝ) : MeasurableSet (coneSide radius height) := by
+  unfold coneSide
+  exact measurableSet_and (measurableSet_eq_fun (by fun_prop) (by fun_prop))
+    (measurableSet_le (by fun_prop) (by fun_prop))
+
+/-- On the side of a cone, the distance to the tip needs a square root. -/
+theorem carries_coneSide {radius height : ℝ} (hr : 0 < radius) (hh : 0 < height) :
+    Carries (turnCurve (fun t => radius * √t) fun t => height * (0.5 - √t)) units2
+      (π * radius * √(radius ^ 2 + height ^ 2))⁻¹ (μHE[2].restrict (coneSide radius height)) := by
+  have hpi := pi_pos
+  have hl : 0 < √(radius ^ 2 + height ^ 2) := sqrt_pos.2 (by positivity)
+  have hl2 := sq_sqrt (show 0 ≤ radius ^ 2 + height ^ 2 by positivity)
+  set l := √(radius ^ 2 + height ^ 2)
+  have h := carries_turnCurve (r := fun t => radius * √t) (z := fun t => height * (0.5 - √t))
+    (r' := fun t => radius * (1 / (2 * √t))) (z' := fun t => height * -(1 / (2 * √t)))
+    (w := fun t => l * (1 / (2 * √t))) (I := Ioo 0 1)
+    (S := coneSide radius height) (N := circle 0 (height / 2) ∪ circle radius (-(height / 2)))
+    (j := π * radius * l) (by positivity) isOpen_Ioo (by fun_prop) (by fun_prop)
+    (fun t ht => hasStrictDerivAt_sqrt_mul radius ht.1)
+    (fun t ht => ((hasStrictDerivAt_sqrt ht.1.ne').const_sub 0.5).const_mul height)
+    (fun t ht => by have := sqrt_pos.2 ht.1; positivity)
+    (fun t ht => by have := sqrt_pos.2 ht.1; positivity)
+    (fun _ _ => by rw [mul_pow, hl2]; ring)
+    (fun t ht => by
+      have := (sqrt_pos.2 ht.1).ne'
+      exact ContinuousAt.continuousWithinAt (by fun_prop (disch := positivity)))
+    (fun t ht => by have := sqrt_pos.2 ht.1; field_simp) ?_ ?_ ?_
+    (measure_union_null (circle_no_area _ _) (circle_no_area _ _))
+  · exact h.congr_source (by rw [units2, unit_eq_Ioo])
+  · intro s hs t ht e _
+    have e' := mul_left_cancel₀ hr.ne' e
+    rw [← sq_sqrt hs.1.le, ← sq_sqrt ht.1.le, e']
+  · rintro t ⟨h0, h1⟩ v
+    have h2 : √t < 1 := by rw [sqrt_lt' one_pos]; linarith
+    constructor
+    · rw [turnCurve_axis, sqrt_sq (by positivity)]
+      change _ = radius * (1 / 2 - height * (0.5 - √t) / height)
+      field_simp; ring
+    · change _ ≤ height * (0.5 - √t)
+      nlinarith
+  · rintro p ⟨h1, h2⟩
+    set s := √(p 0 ^ 2 + p 1 ^ 2) with hs
+    have hs0 : 0 ≤ s := sqrt_nonneg _
+    have hz : p 2 = height * (1 / 2 - s / radius) := by rw [h1]; field_simp; ring
+    have hs1 : s ≤ radius := by
+      rw [hz] at h2
+      have h3 : -(1 / 2) ≤ 1 / 2 - s / radius := by
+        by_contra h'
+        nlinarith [not_le.1 h']
+      have : s / radius ≤ 1 := by linarith
+      rwa [div_le_one hr] at this
+    rcases hs0.eq_or_lt with h3 | h3
+    · refine .inr (.inl ⟨h3.symm, ?_⟩)
+      rw [hz, ← h3]; ring
+    rcases hs1.eq_or_lt with h4 | h4
+    · refine .inr (.inr ⟨h4, ?_⟩)
+      rw [hz, h4]; field_simp; ring
+    refine .inl ⟨(s / radius) ^ 2, ⟨by positivity, ?_⟩, ?_, ?_⟩
+    · exact pow_lt_one₀ (by positivity) ((div_lt_one hr).2 h4) two_ne_zero
+    · rw [sqrt_sq (by positivity)]; field_simp
+    · rw [sqrt_sq (by positivity), hz]; ring
+
+/-- Two half spheres, moved up and down by `half`. With `half = 0` this is a sphere. -/
+def caps (radius half : ℝ) : Set E3 :=
+  {p | p 0 ^ 2 + p 1 ^ 2 + (|p 2| - half) ^ 2 = radius ^ 2 ∧ half ≤ |p 2|}
+
+theorem measurableSet_caps (radius half : ℝ) : MeasurableSet (caps radius half) := by
+  unfold caps
+  exact measurableSet_and (measurableSet_eq_fun (by fun_prop) (by fun_prop))
+    (measurableSet_le (by fun_prop) (by fun_prop))
+
+/-- On a sphere, the height and the angle are uniform. This stays true when the two halves move
+apart. -/
+theorem carries_caps {radius half : ℝ} (hr : 0 < radius) (hh : 0 ≤ half) :
+    Carries (turnCurve (fun t => radius * √(1 - (2 * t - 1) * (2 * t - 1)))
+      fun t => withSign half (2 * t - 1) + radius * (2 * t - 1)) units2
+      (4 * π * radius ^ 2)⁻¹ (μHE[2].restrict (caps radius half)) := by
+  have hpi := pi_pos
+  let I : Set ℝ := Ioo 0 1 ∩ {1 / 2}ᶜ
+  have hlt : ∀ t ∈ I, 0 < 1 - (2 * t - 1) * (2 * t - 1) := fun t ht => by nlinarith [ht.1.1, ht.1.2]
+  have hrm : Measurable fun t : ℝ => radius * √(1 - (2 * t - 1) * (2 * t - 1)) := by fun_prop
+  have hsm : Measurable (withSign half) := Measurable.ite measurableSet_Iio measurable_const measurable_const
+  have hsd : ∀ t ∈ I, HasStrictDerivAt (fun t => withSign half (2 * t - 1)) 0 t := fun t ht => by
+    rcases lt_or_gt_of_ne (show t ≠ 1 / 2 from ht.2) with h | h
+    · refine (hasStrictDerivAt_const t (-half)).congr_of_eventuallyEq ?_
+      filter_upwards [Iio_mem_nhds h] with s hs
+      simp only [mem_Iio] at hs
+      rw [withSign, ite_eq_left (by linarith)]
+    · refine (hasStrictDerivAt_const t half).congr_of_eventuallyEq ?_
+      filter_upwards [Ioi_mem_nhds h] with s hs
+      simp only [mem_Ioi] at hs
+      rw [withSign, ite_eq_right (by linarith)]
+  -- The height without its sign.
+  have habs : ∀ l : ℝ, |withSign half l + radius * l| = half + radius * |l| := fun l => by
+    unfold withSign
+    split_ifs with h
+    · rw [abs_of_neg h, abs_of_nonpos (by nlinarith)]; ring
+    · rw [abs_of_nonneg (not_lt.1 h), abs_of_nonneg (by nlinarith [not_lt.1 h])]
+  have h := carries_turnCurve (r := fun t => radius * √(1 - (2 * t - 1) * (2 * t - 1)))
+    (z := fun t => withSign half (2 * t - 1) + radius * (2 * t - 1))
+    (r' := fun t => radius * (-(2 * (2 * t - 1) * 2) / (2 * √(1 - (2 * t - 1) * (2 * t - 1)))))
+    (z' := fun _ => 0 + radius * 2)
+    (w := fun t => 2 * radius / √(1 - (2 * t - 1) * (2 * t - 1))) (I := I)
+    (S := caps radius half) (N := (circle 0 (half + radius) ∪ circle 0 (-(half + radius))) ∪
+      (circle radius half ∪ circle radius (-half)))
+    (j := 4 * π * radius ^ 2) (by positivity) (isOpen_Ioo.inter isOpen_compl_singleton)
+    hrm (by fun_prop) ?_
+    (fun t ht => (hsd t ht).add ((hasStrictDerivAt_level t).const_mul radius))
+    (fun t ht => by have := sqrt_pos.2 (hlt t ht); positivity)
+    (fun t ht => by have := sqrt_pos.2 (hlt t ht); positivity) ?_
+    (fun t ht => by
+      have := (sqrt_pos.2 (hlt t ht)).ne'
+      exact ContinuousAt.continuousWithinAt (by fun_prop (disch := assumption)))
+    (fun t ht => by
+      have := sqrt_pos.2 (hlt t ht)
+      generalize √(1 - (2 * t - 1) * (2 * t - 1)) = q at this ⊢
+      field_simp; ring) ?_ ?_ ?_
+    (measure_union_null (measure_union_null (circle_no_area _ _) (circle_no_area _ _))
+      (measure_union_null (circle_no_area _ _) (circle_no_area _ _)))
+  · refine h.congr_source ?_
+    rw [units2]
+    congr 1
+    rw [unit_eq_Ioo]
+    refine Measure.restrict_congr_set ?_
+    filter_upwards [Measure.ae_ne volume (1 / 2 : ℝ)] with t ht
+    exact ⟨fun h => h.1, fun h => ⟨h, ht⟩⟩
+  · intro t ht
+    have h2 : HasStrictDerivAt (fun t : ℝ => 1 - (2 * t - 1) * (2 * t - 1)) (-(2 * (2 * t - 1) * 2)) t :=
+      (((hasStrictDerivAt_level t).mul (hasStrictDerivAt_level t)).const_sub 1).congr_deriv (by ring)
+    exact (h2.sqrt (hlt t ht).ne').const_mul radius
+  · intro t ht
+    have h3 := sq_sqrt (hlt t ht).le
+    have h4 := sqrt_pos.2 (hlt t ht)
+    rw [mul_pow, div_pow, div_pow, mul_pow 2 √_, h3]
+    have := (hlt t ht).ne'
+    obtain ⟨q, hq⟩ : ∃ q, q = 1 - (2 * t - 1) * (2 * t - 1) := ⟨_, rfl⟩
+    rw [← hq] at this ⊢
+    field_simp
+    rw [hq]
+    ring
+  · intro s hs t ht _ e
+    have h1 : StrictMono fun l : ℝ => withSign half l + radius * l := by
+      intro a b hab
+      simp only [withSign]
+      split_ifs <;> nlinarith
+    have := h1.injective e
+    linarith
+  · intro t ht v
+    have h1 := habs (2 * t - 1)
+    constructor
+    · rw [turnCurve_axis]
+      change _ + (|withSign half (2 * t - 1) + radius * (2 * t - 1)| - half) ^ 2 = _
+      rw [h1, mul_pow, sq_sqrt (hlt t ht).le, add_sub_cancel_left, mul_pow, sq_abs]
+      ring
+    · change half ≤ |withSign half (2 * t - 1) + radius * (2 * t - 1)|
+      rw [h1]
+      have := abs_nonneg (2 * t - 1)
+      nlinarith
+  · rintro p ⟨h1, h2⟩
+    set s := √(p 0 ^ 2 + p 1 ^ 2) with hs
+    have hs0 : 0 ≤ s := sqrt_nonneg _
+    have hs2 : s ^ 2 = p 0 ^ 2 + p 1 ^ 2 := sq_sqrt (by positivity)
+    rw [← hs2] at h1
+    -- `m` is the height in the ball, without its sign.
+    set m := |p 2| - half with hm
+    have hm0 : 0 ≤ m := by linarith
+    rcases hs0.eq_or_lt with h3 | h3
+    · have : m = radius := by
+        rw [← h3] at h1
+        exact (sq_eq_sq₀ hm0 hr.le).1 (by linarith)
+      refine .inr (.inl ?_)
+      rcases abs_choice (p 2) with h4 | h4
+      · exact .inl ⟨h3.symm, by linarith⟩
+      · exact .inr ⟨h3.symm, by linarith⟩
+    rcases hm0.eq_or_lt with h4 | h4
+    · have : s = radius := by
+        rw [← h4] at h1
+        exact (sq_eq_sq₀ hs0 hr.le).1 (by linarith)
+      refine .inr (.inr ?_)
+      rcases abs_choice (p 2) with h5 | h5
+      · exact .inl ⟨this, by linarith⟩
+      · exact .inr ⟨this, by linarith⟩
+    have hmr : m < radius := by nlinarith
+    have key : ∀ l : ℝ, l ≠ 0 → |l| = m / radius → withSign half l + radius * l = p 2 →
+        ∃ t ∈ I, radius * √(1 - (2 * t - 1) * (2 * t - 1)) = s ∧
+          withSign half (2 * t - 1) + radius * (2 * t - 1) = p 2 := by
+      intro l hl0 hl hz
+      have hl1 : |l| < 1 := by rw [hl, div_lt_one hr]; exact hmr
+      rw [abs_lt] at hl1
+      have e : 2 * ((l + 1) / 2) - 1 = l := by ring
+      refine ⟨(l + 1) / 2, ⟨⟨by linarith, by linarith⟩, ?_⟩, ?_, by rw [e, hz]⟩
+      · simp only [mem_compl_iff, mem_singleton_iff]
+        intro h
+        exact hl0 (by linarith)
+      · rw [e]
+        have h5 : 1 - l * l = (s / radius) ^ 2 := by
+          rw [← abs_mul_abs_self l, hl]
+          field_simp
+          linarith
+        rw [h5, sqrt_sq (by positivity)]
+        field_simp
+    left
+    rcases le_or_gt 0 (p 2) with h5 | h5
+    · rw [abs_of_nonneg h5] at hm
+      have hpos : 0 < m / radius := by positivity
+      refine key (m / radius) hpos.ne' (abs_of_pos hpos) ?_
+      rw [withSign, ite_eq_right (not_lt.2 hpos.le), hm]
+      field_simp; ring
+    · rw [abs_of_neg h5] at hm
+      have hpos : 0 < m / radius := by positivity
+      refine key (-(m / radius)) (neg_ne_zero.2 hpos.ne') (by rw [abs_neg, abs_of_pos hpos]) ?_
+      rw [withSign, ite_eq_left (by linarith), hm]
+      field_simp; ring
 
 end Umbrella

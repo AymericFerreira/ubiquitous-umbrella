@@ -45,8 +45,8 @@ noncomputable def alongX (size : E2) : ℝ := 1 / (1 + size 1 / size 0)
 /-- `Rectangle::on_surface`: the first number picks the two sides along x or the two others. -/
 noncomputable def onSurface (size center : E2) : ℝ × ℝ × ℝ → E2 := fun (pick, x, y) =>
   let (x, y) := (x - 0.5, y - 0.5)
-  if pick < alongX size then at_ size center x (halfWithSign y)
-  else at_ size center (halfWithSign x) y
+  if pick < alongX size then at_ size center x (withSign 0.5 y)
+  else at_ size center (withSign 0.5 x) y
 
 /-- The outline: the points of the rectangle that touch one of its sides. -/
 def outline (size center : E2) : Set E2 :=

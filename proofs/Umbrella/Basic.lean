@@ -129,6 +129,31 @@ theorem ae_snd {X Y : Type*} [MeasurableSpace X] [MeasurableSpace Y] {μ : Measu
     [SFinite ν] {p : Y → Prop} (h : ∀ᵐ y ∂ν, p y) : ∀ᵐ x ∂μ.prod ν, p x.2 :=
   Measure.quasiMeasurePreserving_snd.ae h
 
+/-! The random numbers can be used in any order, and some can stay unused. -/
+
+theorem numbers_swap : MeasurePreserving (fun x : ℝ × ℝ => (x.2, x.1)) units2 units2 :=
+  Measure.measurePreserving_swap
+
+theorem numbers_swap_first :
+    MeasurePreserving (fun x : ℝ × ℝ × ℝ => (x.2.1, x.1, x.2.2)) units3 units3 :=
+  (measurePreserving_prodAssoc unit unit unit).comp
+    ((Measure.measurePreserving_swap.prod (MeasurePreserving.id unit)).comp
+      (measurePreserving_prodAssoc unit unit unit).symm)
+
+theorem numbers_last_first :
+    MeasurePreserving (fun x : ℝ × ℝ × ℝ => (x.2.2, x.1, x.2.1)) units3 units3 :=
+  Measure.measurePreserving_swap.comp (measurePreserving_prodAssoc unit unit unit).symm
+
+theorem numbers_first_last :
+    MeasurePreserving (fun x : ℝ × ℝ × ℝ => (x.2.1, x.2.2, x.1)) units3 units3 :=
+  (measurePreserving_prodAssoc unit unit unit).comp Measure.measurePreserving_swap
+
+theorem numbers_drop_last : MeasurePreserving (fun x : ℝ × ℝ × ℝ => (x.1, x.2.1)) units3 units2 :=
+  measurePreserving_fst.comp (measurePreserving_prodAssoc unit unit unit).symm
+
+theorem numbers_drop_first : MeasurePreserving (fun x : ℝ × ℝ × ℝ => x.2) units3 units2 :=
+  measurePreserving_snd
+
 /-- `Carries F μ c ν`: the function `F` turns the measure `μ` into `c` times the measure `ν`.
 The proofs are chains of such steps. -/
 structure Carries {α β : Type*} [MeasurableSpace α] [MeasurableSpace β]

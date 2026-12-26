@@ -53,9 +53,9 @@ noncomputable def faceLimits (size : E3) : ℝ × ℝ :=
 /-- `Cuboid::on_surface`: the first number picks a pair of faces. -/
 noncomputable def onSurface (size center : E3) : ℝ × ℝ × ℝ × ℝ → E3 := fun (pick, x, y, z) =>
   let (x, y, z) := (x - 0.5, y - 0.5, z - 0.5)
-  if pick < (faceLimits size).1 then at_ size center (halfWithSign x) y z
-  else if pick < (faceLimits size).2 then at_ size center x (halfWithSign y) z
-  else at_ size center x y (halfWithSign z)
+  if pick < (faceLimits size).1 then at_ size center (withSign 0.5 x) y z
+  else if pick < (faceLimits size).2 then at_ size center x (withSign 0.5 y) z
+  else at_ size center x y (withSign 0.5 z)
 
 /-- The surface: the points of the cuboid that touch one of its faces. -/
 def surface (size center : E3) : Set E3 :=
@@ -166,7 +166,7 @@ theorem faces_overlap {size : E3} (hs : ∀ i, 0 < size i) (center : E3) {i j : 
 /-- The two faces across one axis. -/
 theorem carries_two_faces {size : E3} (hs : ∀ i, 0 < size i) (center : E3) {i j k : Fin 3}
     (hij : i ≠ j) (hik : i ≠ k) (hjk : j ≠ k) :
-    Carries (fun x : ℝ × ℝ × ℝ => onFace size center i j k (halfWithSign (x.1 - 0.5)) x.2) units3
+    Carries (fun x : ℝ × ℝ × ℝ => onFace size center i j k (withSign 0.5 (x.1 - 0.5)) x.2) units3
       ((size j * size k)⁻¹ / 2)
       (μHE[2].restrict (face size center i (-0.5) ∪ face size center i 0.5)) :=
   carries_two_sides (F := onFace size center i j k) (carries_face hs center hij hik hjk _)
@@ -192,17 +192,11 @@ theorem onSurface_uniform {size : E3} (hs : ∀ i, 0 < size i) (center : E3) :
   have l2 : (faceLimits size).2 = (size 1 * size 2 + size 0 * size 2) / A := by
     simp only [faceLimits, A]; field_simp
   -- In Rust, the sign comes from x, from y or from z.
-  have e1 : MeasurePreserving (fun x : ℝ × ℝ × ℝ => (x.2.1, x.1, x.2.2)) units3 units3 :=
-    (measurePreserving_prodAssoc unit unit unit).comp
-      ((Measure.measurePreserving_swap.prod (MeasurePreserving.id unit)).comp
-        (measurePreserving_prodAssoc unit unit unit).symm)
-  have e2 : MeasurePreserving (fun x : ℝ × ℝ × ℝ => (x.2.2, x.1, x.2.1)) units3 units3 :=
-    Measure.measurePreserving_swap.comp (measurePreserving_prodAssoc unit unit unit).symm
   have f0 := carries_two_faces hs center (i := 0) (j := 1) (k := 2) (by decide) (by decide) (by decide)
   have f1 := (carries_two_faces hs center (i := 1) (j := 0) (k := 2) (by decide) (by decide)
-    (by decide)).comp (.of_measurePreserving e1)
+    (by decide)).comp (.of_measurePreserving numbers_swap_first)
   have f2 := (carries_two_faces hs center (i := 2) (j := 0) (k := 1) (by decide) (by decide)
-    (by decide)).comp (.of_measurePreserving e2)
+    (by decide)).comp (.of_measurePreserving numbers_last_first)
   have hm : ∀ i, NullMeasurableSet (face size center i (-0.5) ∪ face size center i 0.5) μHE[2] :=
     fun i => ((measurableSet_face _ _ _ _).union (measurableSet_face _ _ _ _)).nullMeasurableSet
   have hd : ∀ i j, i ≠ j → AEDisjoint μHE[2] (face size center i (-0.5) ∪ face size center i 0.5)
