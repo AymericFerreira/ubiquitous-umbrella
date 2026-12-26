@@ -37,13 +37,15 @@ theorem inside_uniform {radius height : ℝ} (hr : 0 < radius) (hh : 0 < height)
 
 Each shape has its own file in `Umbrella/`, with the same names as the Rust code.
 "Proven" means: for every center and all valid sizes, with no other condition.
+So 12 of the 13 shapes are proven, inside and on the surface.
+The polygon is not: its theorems need conditions that are not proven here.
 
 | Shape | Inside | Surface or outline |
 | --- | --- | --- |
 | Rectangle | proven | proven |
 | Disk | proven | proven |
 | Triangle | proven, when it is not flat | proven, when it is not flat |
-| Polygon | proven, if the cutting is right | proven, if the edges are right |
+| Polygon | **not complete**: only after the cutting into triangles | **not complete**: only for edges that are already checked |
 | Cuboid | proven | proven |
 | Sphere | proven | proven |
 | Cylinder | proven | proven |
@@ -104,7 +106,7 @@ This is the right one for three reasons:
 - It does not change when the shape moves or turns.
 - `Umbrella/Areas.lean` proves that it gives the known results, such as `4 * π * radius ^ 2` for a sphere.
 
-Mathlib has no area formula for curved surfaces yet.
+In this version, we found no area formula for curved surfaces in Mathlib.
 So `Umbrella/AreaFormula.lean` proves the one that we need.
 It is not an axiom.
 
@@ -118,7 +120,8 @@ It is not an axiom.
   This avoids too large numbers, and changes nothing for real numbers.
 - In `part_at`, Lean limits the result to the last part.
   In Rust, the last limit is 1 and the number is smaller, so the result is the same.
-- `Triangle` in Rust keeps only two limits, because the last one is always 1.
+- `Triangle` in Rust keeps only two limits, because the last one is always 1, and counts them with its own line of code.
+  The edge is the same.
 - `copysign` is an `if x < 0`.
   The two differ only for the number `-0.0`, which does not exist for real numbers.
 - "Try again" takes the first good candidate of an infinite list of independent candidates.
@@ -149,6 +152,8 @@ This file stops the build if a proof has a hole (`sorry`), a new axiom, or `nati
 Only the three usual axioms of Lean are allowed: `propext`, `Classical.choice` and `Quot.sound`.
 
 The versions are fixed: Lean 4.37.1 and Mathlib v4.37.1.
+
+The formulas were copied from the Rust code of the commit `bf9d974`.
 
 ## Where to start reading
 
