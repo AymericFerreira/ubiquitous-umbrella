@@ -34,3 +34,15 @@ def test_errors():
         check(crowded_poles, Sphere(), "inside")
     with pytest.raises(ValueError, match="2 coordinates"):
         check(crowded_poles, Disk(), "interior")
+
+
+def test_calls_functions_in_the_right_way():
+    ball = Sphere()
+    n = 3000
+    assert check(lambda *a: ball.sample_interior(*a), ball, "interior", n)
+    # Three points at a time, as columns.
+    assert check(lambda: tuple(ball.sample_interior(3).T), ball, "interior", n)
+    with pytest.raises(TypeError, match="name"):
+        check(lambda *, count: ball.sample_interior(count), ball, "interior")
+    with pytest.raises(ValueError, match="100"):
+        check(ball.sample_interior, ball, "interior", n=0)

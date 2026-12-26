@@ -329,6 +329,82 @@ fn rejects_the_wrong_methods_of_the_lessons() {
     );
 }
 
+/// Far from zero, or with very different sizes.
+#[test]
+fn accepts_right_points_in_hard_places() {
+    let accepts = |report: Report<2>, name: &str| {
+        assert_eq!(report.verdict, Verdict::Uniform, "{name} {report:?}");
+    };
+    let spike = [
+        [-0.5, -0.5],
+        [0.5, -0.5],
+        [0.5, -1e-5],
+        [100.0, 0.0],
+        [0.5, 1e-5],
+        [0.5, 0.5],
+        [-0.5, 0.5],
+    ];
+    let spike = Polygon::new(&spike).unwrap();
+    for n in [100, 1000] {
+        for seed in 0..100 {
+            for far in [3e3, 1e5, 5e6] {
+                let disk = Disk::new(1.0, [far, far / 10.0]).unwrap();
+                let points = disk.sample_interior(n, seed);
+                accepts(check_points(&disk, Interior, &points).unwrap(), "disk");
+            }
+            let disk = Disk::new(1.0, [3000.0; 2]).unwrap();
+            let points = disk.sample_interior(n, seed);
+            let points: Vec<_> = points
+                .iter()
+                .map(|p| p.map(|v| f64::from(v as f32)))
+                .collect();
+            accepts(check_points(&disk, Interior, &points).unwrap(), "32 bits");
+            let points = spike.sample_interior(n, seed);
+            accepts(check_points(&spike, Interior, &points).unwrap(), "spike");
+        }
+    }
+}
+
+#[test]
+fn rejects_wrong_points_in_hard_places() {
+    let (radius, x, y) = (10.0, 5e5, 5e6);
+    let disk = Disk::new(radius, [x, y]).unwrap();
+    let report = check(&disk, Interior, 20_000, |random| {
+        let [dx, dy, _] = around(radius * random.unit(), TAU * random.unit(), 0.0);
+        [x + dx, y + dy]
+    });
+    assert_eq!(report.verdict, Verdict::NotUniform, "{report:?}");
+    assert!((report.misplaced - 0.25).abs() < 0.04, "{report:?}");
+
+    let wire = Cylinder::new(0.01, 1000.0, [0.0; 3]).unwrap();
+    let report = check(&wire, Interior, 20_000, |random| {
+        let level = 1000.0 * (random.unit() - 0.5);
+        around(0.01 * random.unit(), TAU * random.unit(), level)
+    });
+    assert_eq!(report.verdict, Verdict::NotUniform, "{report:?}");
+
+    let sheet = Cuboid::new([1.0, 1.0, 1e-5], [0.0; 3]).unwrap();
+    let report = check(&sheet, Interior, 20_000, |random| {
+        [random.unit() - 0.5, random.unit() - 0.5, 0.0]
+    });
+    assert_eq!(report.verdict, Verdict::NotUniform, "{report:?}");
+}
+
+#[test]
+fn accepts_points_from_a_text_file() {
+    let sphere = Sphere::new(1.0, [0.0, 0.0, 30.0]).unwrap();
+    for digits in [3, 5] {
+        for seed in 0..20 {
+            let mut points = sphere.sample_surface(20_000, seed);
+            for v in points.iter_mut().flatten() {
+                *v = format!("{v:.digits$}").parse().unwrap();
+            }
+            let report = check_points(&sphere, Surface, &points).unwrap();
+            assert_eq!(report.verdict, Verdict::Uniform, "{digits} {report:?}");
+        }
+    }
+}
+
 #[test]
 fn measures_the_error() {
     // Half of the points are in a disk with a quarter of the area.
@@ -368,6 +444,11 @@ fn sees_a_spiral_and_repeated_points() {
     let repeated: Vec<_> = few.iter().copied().cycle().take(n).collect();
     let report = check_points(&sphere, Surface, &repeated).unwrap();
     assert_eq!(report.verdict, Verdict::Repeated, "{report:?}");
+
+    // Each point twice: the shape is still well covered.
+    let twice: Vec<_> = sphere.sample_surface(500, 1).repeat(2);
+    let report = check_points(&sphere, Surface, &twice).unwrap();
+    assert_eq!(report.verdict, Verdict::Repeated, "{report:?}");
 }
 
 #[test]
@@ -402,5 +483,16 @@ fn refuses_points_that_cannot_be_checked() {
     assert_eq!(
         check_points(&disk, Interior, &points),
         Err(CheckError::NotFinite(7))
+    );
+    // With 32 bits, there are only a few possible places in this disk.
+    let far = Disk::new(1.0, [1e7; 2]).unwrap();
+    let points: Vec<_> = far
+        .sample_interior(1000, 1)
+        .iter()
+        .map(|p| p.map(|v| f64::from(v as f32)))
+        .collect();
+    assert_eq!(
+        check_points(&far, Interior, &points),
+        Err(CheckError::TooFewDigits)
     );
 }

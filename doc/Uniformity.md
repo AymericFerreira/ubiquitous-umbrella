@@ -142,8 +142,9 @@ It makes points with the package, and compares the two sets of points in two way
   Then it uses the KS test on these numbers.
 
 It refuses a right function about once in a million checks.
-When it finds no problem, it also tells you the size of the errors that it can miss.
-With 100 000 points, this is an error that moves about 1% of them.
+It can miss small errors.
+With 100 000 points, it can miss an error over a large region that moves less than about 1% of them.
+It can also miss a very fine pattern, even a strong one, because the cells are larger than the pattern.
 
 A grid or a spiral of points gives the answer "too even".
 Such points cover the shape well, but they are not random.

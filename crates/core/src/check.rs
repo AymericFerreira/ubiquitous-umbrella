@@ -16,9 +16,10 @@ const LIMIT: f64 = 1e-6;
 pub const FEWEST_POINTS: usize = 100;
 
 /// Seeds of the points of the library. Two sets are needed: one makes the
-/// cells and the other one is counted in them.
-const CELL_SEED: u64 = 0x6365_6c6c;
-const COUNT_SEED: u64 = 0x636f_756e;
+/// cells and the other one is counted in them. The numbers are strange on
+/// purpose: points made with the same seed would look too even.
+const CELL_SEED: u64 = 0x9d7c_31e5_a0b4_6f1b;
+const COUNT_SEED: u64 = 0xc2a8_5f03_6be9_174d;
 
 /// The part of a shape where the points should be.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,10 +61,11 @@ pub struct Report<const D: usize> {
     /// The chance that a right sampler gives a difference this large. It
     /// already takes into account that many tests are done.
     pub p_value: f64,
-    /// The share of the points that must move to make the others right. It
-    /// is a low estimate: an error smaller than a region is not in it.
+    /// About the share of the points that are in the wrong place. An error
+    /// with a pattern smaller than a region is not in it.
     pub misplaced: f64,
-    /// An error that moves a smaller share than this can be missed.
+    /// An error over a large region can be missed when it moves a smaller
+    /// share than this. A fine pattern can be missed even when it is larger.
     pub smallest_seen: f64,
     /// The region with the most points too many.
     pub crowded: Region<D>,
@@ -80,6 +82,9 @@ pub enum CheckError {
     /// A coordinate of this point is infinite or not a number. Points are
     /// counted from 0.
     NotFinite(usize),
+    /// The rounding of the points is too large for the size of the shape.
+    /// This happens with few digits, or far from zero with 32-bit numbers.
+    TooFewDigits,
 }
 
 impl fmt::Display for CheckError {
@@ -89,6 +94,10 @@ impl fmt::Display for CheckError {
             Self::NotFinite(point) => {
                 write!(f, "point {point} must contain only finite numbers")
             }
+            Self::TooFewDigits => f.write_str(
+                "the points have too few digits for the size of the shape: use more digits, \
+                 or move the shape and the points to zero",
+            ),
         }
     }
 }
@@ -123,14 +132,21 @@ pub fn check_points<const D: usize>(
         Part::Interior => shape.sample_interior(n, seed),
         Part::Surface => shape.sample_surface(n, seed),
     };
-    let right = sample((4 * points.len()).clamp(50_000, 4_000_000), COUNT_SEED);
-    let tolerance = tolerance(&right);
+    let mut right = sample((4 * points.len()).clamp(50_000, 4_000_000), COUNT_SEED);
+    let precision = Precision::of(points);
+    let frame = Frame::new(&right, points, precision)?;
+    let to_frame = |points: &mut [[f64; D]]| points.iter_mut().for_each(|p| *p = frame.to(p));
+    let mut points = points.to_vec();
+    let mut for_cells = sample(100_000, CELL_SEED);
+    for list in [&mut points, &mut right, &mut for_cells] {
+        to_frame(list);
+    }
 
     // Small regions see a local error. Large regions see a weak error that is
     // spread over the whole shape.
     let finest = (points.len() / 25).ilog2().clamp(2, 12);
-    let cells = Cells::new(sample(100_000, CELL_SEED), finest, tolerance);
-    let found = cells.count(points);
+    let cells = Cells::new(for_cells, finest, &frame.rounding);
+    let found = cells.count(&points);
     let expected = cells.count(&right);
     let mut levels = vec![finest, finest.min(6), finest.min(3)];
     levels.dedup();
@@ -142,24 +158,30 @@ pub fn check_points<const D: usize>(
     let measures = measures(&right);
     let gaps: Vec<_> = measures
         .par_iter()
-        .map(|measure| largest_gap(points, &right, tolerance, |p| measure.of(p)))
+        .map(|measure| {
+            let rounding = measure.rounding(&frame.rounding);
+            largest_gap(&points, &right, rounding, |p| measure.of(p))
+        })
         .collect();
+    let noise = (1.0 / points.len() as f64 + 1.0 / right.len() as f64).sqrt();
 
     let tests = (grids.len() + gaps.len()) as f64;
     let smallest = grids
         .iter()
         .map(|(above, _)| *above)
-        .chain(gaps)
+        .chain(gaps.iter().map(|gap| chance_of_gap(gap / noise)))
         .fold(1.0, f64::min);
     let p_value = (smallest * tests).min(1.0);
     let too_even = grids.iter().any(|(_, below)| below * tests < LIMIT);
 
-    let verdict = if p_value < LIMIT {
-        if repeated_share(points) > 0.2 {
-            Verdict::Repeated
-        } else {
-            Verdict::NotUniform
-        }
+    // With all their digits, two random points are never the same. With few
+    // digits, some are the same by chance.
+    let refused = p_value < LIMIT;
+    let copies = repeated_share(&points);
+    let verdict = if copies > 0.2 && refused || copies > 0.01 && precision == Precision::Full {
+        Verdict::Repeated
+    } else if refused {
+        Verdict::NotUniform
     } else if too_even {
         Verdict::TooEven
     } else {
@@ -169,32 +191,131 @@ pub fn check_points<const D: usize>(
     let level = finest.min(6);
     let (found, expected) = (merge(&found, level), merge(&expected, level));
     let (crowded, empty) = cells.extremes(level, &found, &expected);
-    let noise = (1.0 / points.len() as f64 + 1.0 / right.len() as f64).sqrt();
+    let back = |region: Region<D>| Region {
+        place: frame.back(&region.place),
+        ..region
+    };
+    // A gap is also a share of misplaced points.
+    let gap = gaps
+        .iter()
+        .fold(0.0f64, |max, gap| max.max(gap - 2.0 * noise));
     Ok(Report {
         verdict,
         p_value,
-        misplaced: misplaced(&found, &expected, noise),
+        misplaced: misplaced(&found, &expected, noise).max(gap),
         smallest_seen: (3.0 * noise).min(1.0),
-        crowded,
-        empty,
+        crowded: back(crowded),
+        empty: back(empty),
     })
 }
 
-/// Differences smaller than this are rounding, not errors. Many samplers use
-/// numbers with only 7 digits.
-fn tolerance<const D: usize>(points: &[[f64; D]]) -> f64 {
-    let largest = points
-        .iter()
-        .flatten()
-        .fold(0.0f64, |max, v| max.max(v.abs()));
-    1e-5 * crate::flat::extent(points) + 1e-6 * largest
+/// How many digits the points have.
+#[derive(Clone, Copy, PartialEq)]
+enum Precision {
+    Full,
+    /// Each number is a 32-bit number.
+    Single,
+    /// Each number has this many digits after the first one, like in a text
+    /// file.
+    Digits(usize),
+}
+
+impl Precision {
+    fn of<const D: usize>(points: &[[f64; D]]) -> Self {
+        let step = points.len().div_ceil(1000);
+        let some: Vec<f64> = points.iter().step_by(step).flatten().copied().collect();
+        let has = |digits: &usize| {
+            let same = |v: &f64| format!("{v:.digits$e}").parse() == Ok(*v);
+            some.iter().all(same)
+        };
+        if let Some(digits) = (1..=11).find(has) {
+            Self::Digits(digits)
+        } else if some.iter().all(|v| f64::from(*v as f32) == *v) {
+            Self::Single
+        } else {
+            Self::Full
+        }
+    }
+
+    /// The largest rounding error of numbers up to `largest`.
+    fn rounding(self, largest: f64) -> f64 {
+        largest
+            * match self {
+                Self::Full => 1e-14,
+                Self::Single => 4.0 * f64::from(f32::EPSILON),
+                Self::Digits(digits) => 10f64.powi(-(digits as i32)),
+            }
+    }
+}
+
+/// Moves the shape to zero and gives all its sides a length of about 1.
+///
+/// Then a place far from zero does not matter, and a long side does not hide
+/// a short one.
+struct Frame<const D: usize> {
+    middle: [f64; D],
+    size: [f64; D],
+    /// Smaller differences along each axis are rounding, not errors.
+    rounding: [f64; D],
+}
+
+impl<const D: usize> Frame<D> {
+    fn new(
+        right: &[[f64; D]],
+        points: &[[f64; D]],
+        precision: Precision,
+    ) -> Result<Self, CheckError> {
+        let limits: [[f64; 2]; D] = std::array::from_fn(|axis| {
+            let values = || right.iter().map(|p| p[axis]);
+            let low = values().fold(f64::INFINITY, f64::min);
+            let high = values().fold(f64::NEG_INFINITY, f64::max);
+            [low, high]
+        });
+        let sides = limits.map(|[low, high]| high / 2.0 - low / 2.0);
+        let longest = sides.iter().copied().fold(0.0, f64::max);
+        let mut rounding = [0.0; D];
+        let mut size = [longest; D];
+        for axis in 0..D {
+            let largest = points.iter().map(|p| p[axis].abs()).fold(0.0, f64::max);
+            let largest = largest.min(limits[axis][0].abs().max(limits[axis][1].abs()));
+            // A flat shape can have no size along an axis.
+            if sides[axis] > 1e-9 * longest {
+                // Sides that are almost equal get the same size. So a round
+                // shape stays round.
+                size[axis] = sides
+                    .iter()
+                    .copied()
+                    .filter(|side| *side < 1.5 * sides[axis])
+                    .fold(0.0, f64::max);
+            }
+            // Many samplers use numbers with only 7 digits inside.
+            rounding[axis] = 1e-5 + precision.rounding(largest) / size[axis];
+            if rounding[axis] > 0.02 {
+                return Err(CheckError::TooFewDigits);
+            }
+        }
+        Ok(Self {
+            middle: limits.map(|[low, high]| low / 2.0 + high / 2.0),
+            size,
+            rounding,
+        })
+    }
+
+    fn to(&self, p: &[f64; D]) -> [f64; D] {
+        // Halves, because the difference of two huge numbers can overflow.
+        std::array::from_fn(|i| 2.0 * ((p[i] / 2.0 - self.middle[i] / 2.0) / self.size[i]))
+    }
+
+    fn back(&self, p: &[f64; D]) -> [f64; D] {
+        std::array::from_fn(|i| self.middle[i] + p[i] * self.size[i])
+    }
 }
 
 /// A way to turn a point into one number: a distance from a place, or a
 /// position along a direction.
 ///
-/// When a point moves a little, these numbers move at most as much. So the
-/// same tolerance is right for all of them. An angle would not have this.
+/// When a point moves a little, these numbers also move only a little. An
+/// angle would not have this: near the axis, it can change a lot.
 enum Measure<const D: usize> {
     Along([f64; D]),
     /// The distance from the center, without one axis if there is a number.
@@ -209,6 +330,17 @@ impl<const D: usize> Measure<D> {
             Self::From(center, skipped) => (0..D)
                 .filter(|i| Some(*i) != *skipped)
                 .map(|i| p[i] - center[i])
+                .fold(0.0, f64::hypot),
+        }
+    }
+
+    /// The largest change of the number, when each axis has this rounding.
+    fn rounding(&self, axes: &[f64; D]) -> f64 {
+        match self {
+            Self::Along(direction) => (0..D).map(|i| direction[i].abs() * axes[i]).sum(),
+            Self::From(_, skipped) => (0..D)
+                .filter(|i| Some(*i) != *skipped)
+                .map(|i| axes[i])
                 .fold(0.0, f64::hypot),
         }
     }
@@ -236,11 +368,11 @@ fn measures<const D: usize>(right: &[[f64; D]]) -> Vec<Measure<D>> {
 }
 
 /// Kolmogorov-Smirnov test between two sets of points, for one measure.
-/// Returns the chance to get a gap this large.
+/// Returns the gap between their shares, from 0 to 1.
 fn largest_gap<const D: usize>(
     points: &[[f64; D]],
     right: &[[f64; D]],
-    tolerance: f64,
+    rounding: f64,
     measure: impl Fn(&[f64; D]) -> f64,
 ) -> f64 {
     let sorted = |points: &[[f64; D]]| {
@@ -249,25 +381,24 @@ fn largest_gap<const D: usize>(
         values
     };
     let (a, b) = (sorted(points), sorted(right));
-    // Values closer than the tolerance count as equal. Without this, a sphere
+    // Values closer than the rounding count as equal. Without this, a sphere
     // with a radius of 1.0000001 would be refused.
     let above = |a: &[f64], b: &[f64]| {
         let mut j = 0;
         let mut gap = 0.0f64;
         for (i, v) in a.iter().enumerate() {
-            while j < b.len() && b[j] <= v + tolerance {
+            while j < b.len() && b[j] <= v + rounding {
                 j += 1;
             }
             gap = gap.max((i + 1) as f64 / a.len() as f64 - j as f64 / b.len() as f64);
         }
         gap
     };
-    let gap = above(&a, &b).max(above(&b, &a));
-    let n = 1.0 / (1.0 / a.len() as f64 + 1.0 / b.len() as f64);
-    chance_of_gap(gap * n.sqrt())
+    above(&a, &b).max(above(&b, &a))
 }
 
-/// Kolmogorov's law: the chance of a larger gap.
+/// Kolmogorov's law: the chance of a larger gap. The gap is divided by its
+/// noise.
 fn chance_of_gap(gap: f64) -> f64 {
     if gap < 0.3 {
         return 1.0;
@@ -299,7 +430,7 @@ struct Cells<const D: usize> {
 }
 
 impl<const D: usize> Cells<D> {
-    fn new(mut points: Vec<[f64; D]>, depth: u32, tolerance: f64) -> Self {
+    fn new(mut points: Vec<[f64; D]>, depth: u32, rounding: &[f64; D]) -> Self {
         let mut cuts = vec![(0, f64::INFINITY); (1 << depth) - 1];
         let mut starts = vec![0; (1 << depth) + 1];
         starts[1 << depth] = points.len();
@@ -310,12 +441,12 @@ impl<const D: usize> Cells<D> {
                 continue;
             }
             let cell = &mut points[from..to];
-            let middle = match cut(cell, tolerance) {
+            let middle = match cut(cell, rounding) {
                 Some((axis, place, middle)) => {
                     cuts[node] = (axis, place);
                     middle
                 }
-                // All the points are at one place: the second half is empty.
+                // No good place for a cut: the second half stays empty.
                 None => cell.len(),
             };
             work.push((2 * node + 1, from, from + middle, level + 1));
@@ -359,16 +490,24 @@ impl<const D: usize> Cells<D> {
             }
         };
         let by_excess = |a: &usize, b: &usize| excess(*a).total_cmp(&excess(*b));
+        let used = || (0..found.len()).filter(|cell| expected[*cell] > 0);
         (
-            region((0..found.len()).max_by(by_excess).unwrap()),
-            region((0..found.len()).min_by(by_excess).unwrap()),
+            region(used().max_by(by_excess).unwrap()),
+            region(used().min_by(by_excess).unwrap()),
         )
     }
 }
 
 /// Finds a cut near the middle of the points, and puts the points in order.
 /// Returns the axis, the place, and the number of points before it.
-fn cut<const D: usize>(points: &mut [[f64; D]], tolerance: f64) -> Option<(usize, f64, usize)> {
+fn cut<const D: usize>(
+    points: &mut [[f64; D]],
+    rounding: &[f64; D],
+) -> Option<(usize, f64, usize)> {
+    let n = points.len();
+    if n < 2 {
+        return None;
+    }
     let side = |axis: usize| {
         let values = || points.iter().map(|p| p[axis]);
         values().fold(f64::NEG_INFINITY, f64::max) - values().fold(f64::INFINITY, f64::min)
@@ -378,33 +517,33 @@ fn cut<const D: usize>(points: &mut [[f64; D]], tolerance: f64) -> Option<(usize
     axes.sort_by(|a, b| sides[*b].total_cmp(&sides[*a]));
     for axis in axes {
         let by_axis = |p: &[f64; D], q: &[f64; D]| p[axis].total_cmp(&q[axis]);
-        let is_gap = |from: f64, to: f64| to - from > tolerance / 5.0;
-        let place = |from: f64, to: f64| from / 2.0 + to / 2.0;
-        let middle = points.len() / 2;
-        if middle == 0 {
-            return None;
-        }
+        let near = 2.0 * rounding[axis];
+        // Many points can have the same value, such as the top of a box. A
+        // cut there would split them by their rounding errors. So only few
+        // points can be close to a cut.
+        let is_good = |points: &[[f64; D]], place: f64| {
+            let close = points.iter().filter(|p| (p[axis] - place).abs() < near);
+            close.count() <= n / 100 + 1
+        };
         // Most of the time, the cut in the middle is good.
-        let (before, at, _) = points.select_nth_unstable_by(middle, by_axis);
-        let to = at[axis];
+        let (before, at, _) = points.select_nth_unstable_by(n / 2, by_axis);
         let from = before
             .iter()
             .map(|p| p[axis])
             .fold(f64::NEG_INFINITY, f64::max);
-        if is_gap(from, to) {
-            return Some((axis, place(from, to), middle));
+        let place = from / 2.0 + at[axis] / 2.0;
+        if from < at[axis] && is_good(points, place) {
+            return Some((axis, place, n / 2));
         }
-        // Many points can have the same value, such as the top of a box. A
-        // cut there would split them by their rounding errors. So the cut
-        // goes to the nearest place with a real gap.
+        // Then go to the nearest gap that is large enough. Both halves must
+        // keep a fair part of the points.
         points.sort_unstable_by(by_axis);
-        let found = (0..points.len())
-            .flat_map(|step| [middle.wrapping_sub(step), middle + step])
-            .find(|&i| {
-                (1..points.len()).contains(&i) && is_gap(points[i - 1][axis], points[i][axis])
-            });
+        let found = (0..n / 2 - n / 16)
+            .flat_map(|step| [n / 2 - step, n / 2 + step])
+            .find(|&i| i > 0 && points[i][axis] - points[i - 1][axis] > near);
         if let Some(i) = found {
-            return Some((axis, place(points[i - 1][axis], points[i][axis]), i));
+            let place = points[i - 1][axis] / 2.0 + points[i][axis] / 2.0;
+            return Some((axis, place, i));
         }
     }
     None
@@ -428,11 +567,23 @@ fn chi_square(found: &[usize], expected: &[usize]) -> (f64, f64) {
     let ratio = (total(expected) / total(found)).sqrt();
     let mut cells = 0.0;
     let mut sum = 0.0;
+    let mut add = |f: usize, e: usize| {
+        cells += 1.0;
+        sum += (f as f64 * ratio - e as f64 / ratio).powi(2) / (f + e) as f64;
+    };
+    // The test is not exact for cells with very few points. So these cells
+    // are put together.
+    let is_small = |e: usize| (e as f64) < 5.0 * ratio * ratio;
+    let mut small = (0, 0);
     for (&f, &e) in found.iter().zip(expected) {
-        if f + e > 0 {
-            cells += 1.0;
-            sum += (f as f64 * ratio - e as f64 / ratio).powi(2) / (f + e) as f64;
+        if is_small(e) {
+            small = (small.0 + f, small.1 + e);
+        } else {
+            add(f, e);
         }
+    }
+    if small.0 + small.1 > 0 {
+        add(small.0, small.1);
     }
     if cells < 2.0 {
         return (1.0, 1.0);

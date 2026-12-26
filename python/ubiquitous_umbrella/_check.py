@@ -42,9 +42,12 @@ class Report:
     p_value: float
     """The chance that a right sampler gives a difference this large."""
     misplaced: float
-    """The share of the points in the wrong place. It is a low estimate."""
+    """About the share of the points in the wrong place."""
     smallest_seen: float
-    """An error that moves a smaller share than this can be missed."""
+    """
+    An error over a large region can be missed when it moves a smaller share
+    than this. A fine pattern can be missed even when it is larger.
+    """
     crowded: Region
     """The region with the most points too many."""
     empty: Region
@@ -59,22 +62,24 @@ class Report:
         if self.verdict == "uniform":
             return (
                 f"Uniform: no problem found with {self.n} points. "
-                f"An error that moves less than {self.smallest_seen:.1%} of them can be missed."
+                f"An error over a large region that moves less than {self.smallest_seen:.1%} "
+                f"of them can be missed."
             )
         if self.verdict == "too even":
             return (
                 "Too even: the points cover the shape, but more evenly than random points. "
                 "This is normal for a grid or a spiral."
             )
-        if self.verdict == "repeated":
-            return "Repeated: many points are at exactly the same place."
-        return (
-            f"Not uniform: at least {self.misplaced:.0%} of the points are in the wrong place.\n"
+        places = (
             f"Near {_text(self.crowded.place)}, there are {self.crowded.times:.2g} times the "
             f"right number of points.\n"
             f"Near {_text(self.empty.place)}, there are {self.empty.times:.2g} times the "
             f"right number of points."
         )
+        if self.verdict == "repeated":
+            return f"Repeated: many points are at exactly the same place.\n{places}"
+        share = f"about {self.misplaced:.0%}" if self.misplaced >= 0.01 else "less than 1%"
+        return f"Not uniform: {share} of the points are in the wrong place.\n{places}"
 
 
 def check(
@@ -97,6 +102,8 @@ def check(
     """
     if where not in ("interior", "surface"):
         raise ValueError('where must be "interior" or "surface"')
+    if callable(sampler) and n < 100:
+        raise ValueError("n must be at least 100")
     dimensions = shape.sample_surface(0).shape[1]
     points = _collect(sampler, n, dimensions) if callable(sampler) else _rows(sampler, dimensions)
     verdict, p_value, misplaced, smallest_seen, crowded, empty = shape._check(
@@ -132,6 +139,11 @@ def _needs_a_number(sampler: Callable[..., ArrayLike]) -> bool:
     except (TypeError, ValueError):
         # Some functions written in C do not tell their arguments.
         return True
+    if any(p.kind is p.KEYWORD_ONLY and p.default is p.empty for p in parameters):
+        raise TypeError(
+            "the sampler needs an argument with a name. "
+            "Set it first, for example with a lambda"
+        )
     kinds = (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
     required = [p for p in parameters if p.kind in kinds and p.default is p.empty]
     if len(required) > 1:
@@ -139,10 +151,15 @@ def _needs_a_number(sampler: Callable[..., ArrayLike]) -> bool:
             "the sampler must need at most one argument, the number of points. "
             "Set the others first, for example with a lambda"
         )
-    return len(required) == 1
+    # A function that takes anything, such as one with a decorator, most often
+    # needs the number of points.
+    return len(required) == 1 or any(p.kind is p.VAR_POSITIONAL for p in parameters)
 
 
 def _rows(points: ArrayLike, dimensions: int) -> NDArray[np.float64]:
+    if isinstance(points, tuple) and len(points) == dimensions and np.ndim(points[0]) == 1:
+        # One array for each coordinate, such as (x, y, z).
+        return np.column_stack([np.asarray(column, dtype=np.float64) for column in points])
     array = np.asarray(points, dtype=np.float64)
     if array.ndim == 1 and len(array) == dimensions:
         return array[np.newaxis]
@@ -158,4 +175,4 @@ def _rows(points: ArrayLike, dimensions: int) -> NDArray[np.float64]:
 
 
 def _text(place: tuple[float, ...]) -> str:
-    return "(" + ", ".join(f"{v:.3g}" for v in place) + ")"
+    return "(" + ", ".join(f"{v:.7g}" if abs(v) >= 100 else f"{v:.3g}" for v in place) + ")"
