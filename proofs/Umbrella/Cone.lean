@@ -1,4 +1,6 @@
 import Umbrella.CubeRoot
+import Umbrella.Curved
+import Umbrella.Parts
 import Umbrella.Turn
 
 /-! # Cone (`cone.rs`) -/
@@ -141,5 +143,62 @@ theorem inside_uniform {radius height : ℝ} (hr : 0 < radius) (hh : 0 < height)
     rw [sqrt_mul (by positivity), sqrt_sq (by positivity)]
   ext i
   fin_cases i <;> simp [inside, at_, turnSpace, profile, this]
+
+/-- `Cone::on_surface`. The value `slope` is the length of the side divided by the radius. -/
+noncomputable def onSurface (radius height : ℝ) (center : E3) : ℝ × ℝ × ℝ → E3 :=
+  fun (pick, share, turn) =>
+    let slope := √(1 ^ 2 + (height / radius) ^ 2)
+    let side := 1 / (1 + 1 / slope)
+    let share := √share
+    let level := if pick < side then 0.5 - share else -0.5
+    at_ height center (radius * share) turn level
+
+/-- The surface: the points of the cone that are on the side or on the base. -/
+def surface (radius height : ℝ) (center : E3) : Set E3 :=
+  {p | p ∈ solid radius height center ∧
+    (√((p 0 - center 0) ^ 2 + (p 1 - center 1) ^ 2) = radius * (1 / 2 - (p 2 - center 2) / height)
+      ∨ p 2 - center 2 = -(height / 2))}
+
+/-- `Cone::on_surface` gives a uniform point on the side and the base. The size is the area. -/
+theorem onSurface_uniform {radius height : ℝ} (hr : 0 < radius) (hh : 0 < height) (center : E3) :
+    IsUniform μHE[2] (surface radius height center) units3 (onSurface radius height center) := by
+  have hpi := pi_pos
+  have hs : 0 < √(1 ^ 2 + (height / radius) ^ 2) := sqrt_pos.2 (by positivity)
+  have hl : √(radius ^ 2 + height ^ 2) = radius * √(1 ^ 2 + (height / radius) ^ 2) := by
+    rw [← sqrt_sq hr.le, ← sqrt_mul (by positivity), sqrt_sq hr.le]
+    congr 1; field_simp
+  have h1 := carries_coneSide hr hh
+  have h2 := carries_flatEnd hr (height * -0.5)
+  rw [hl] at h1
+  set slope := √(1 ^ 2 + (height / radius) ^ 2) with hslope
+  have h := (carries_if (p := 1 / (1 + 1 / slope)) (C := (π * radius ^ 2 * (slope + 1))⁻¹)
+    (by positivity) (by rw [div_le_one (by positivity)]; linarith [one_div_pos.2 hs]) (by positivity)
+    h1 h2 (by field_simp) (by field_simp; ring) (measurableSet_coneSide _ _).nullMeasurableSet
+    (measurableSet_flatEnd _ _).nullMeasurableSet ?_).isUniform.shift center
+    (shift_preserving 2 center)
+  · have hS : {p | p - center ∈ coneSide radius height ∪ flatEnd radius (height * -0.5)}
+        = surface radius height center := by
+      ext p
+      simp only [mem_ofPred_eq, mem_union, coneSide, flatEnd, surface, solid, PiLp.sub_apply]
+      have e1 : height * -0.5 = -(height / 2) := by ring
+      have e2 : radius * (1 / 2 - -(height / 2) / height) = radius := by field_simp; ring
+      rw [e1]
+      constructor
+      · rintro (⟨a, b⟩ | ⟨a, b⟩)
+        · exact ⟨⟨a.le, b⟩, .inl a⟩
+        · exact ⟨⟨by rw [b, e2]; exact sqrt_le_iff.2 ⟨hr.le, a⟩, b.ge⟩, .inr b⟩
+      · rintro ⟨⟨a, b⟩, c | c⟩
+        · exact .inl ⟨c, b⟩
+        · rw [c, e2] at a
+          exact .inr ⟨(sqrt_le_iff.1 a).2, c⟩
+    rw [hS] at h
+    refine h.congr_fun ?_
+    rintro ⟨pick, share, turn⟩
+    simp only [onSurface, ← hslope]
+    split_ifs <;> ext i <;> fin_cases i <;> simp [at_, turnCurve]
+  · refine measure_mono_null ?_ (circle_no_area radius (height * -0.5))
+    rintro p ⟨hp, hq⟩
+    refine ⟨?_, hq.2⟩
+    rw [hp.1, hq.2]; field_simp; ring
 
 end Umbrella.Cone

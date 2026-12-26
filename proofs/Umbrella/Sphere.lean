@@ -1,4 +1,6 @@
 import Umbrella.CubeRoot
+import Umbrella.Curved
+import Umbrella.Parts
 import Umbrella.Turn
 
 /-! # Sphere (`sphere.rs`) -/
@@ -149,5 +151,24 @@ theorem inside_uniform {radius : ℝ} (hr : 0 < radius) (center : E3) :
     rw [sqrt_mul (by positivity), sqrt_sq (by positivity), sq (2 * height - 1)]
   ext i
   fin_cases i <;> simp [inside, atDistance, turnSpace, profile, this]
+
+/-- `Sphere::on_surface`. -/
+noncomputable def onSurface (radius : ℝ) (center : E3) : ℝ × ℝ → E3 :=
+  fun (height, turn) => atDistance center radius height turn
+
+/-- `Sphere::on_surface` gives a uniform point on the sphere. The size is the area. -/
+theorem onSurface_uniform {radius : ℝ} (hr : 0 < radius) (center : E3) :
+    IsUniform μHE[2] (Metric.sphere center radius) units2 (onSurface radius center) := by
+  have h := (carries_caps hr le_rfl).isUniform.shift center (shift_preserving 2 center)
+  have hS : {p | p - center ∈ caps radius 0} = Metric.sphere center radius := by
+    ext p
+    rw [Metric.mem_sphere, dist_eq_norm, ← sq_eq_sq₀ (norm_nonneg _) hr.le,
+      EuclideanSpace.real_norm_sq_eq]
+    simp [caps, Fin.sum_univ_three]
+  rw [hS] at h
+  refine h.congr_fun ?_
+  rintro ⟨height, turn⟩
+  ext i
+  fin_cases i <;> simp [onSurface, atDistance, turnCurve, withSign]
 
 end Umbrella.Sphere
