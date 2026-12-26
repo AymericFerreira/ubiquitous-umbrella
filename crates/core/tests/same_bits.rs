@@ -9,8 +9,8 @@
 //! are the same everywhere too.
 
 use ubiquitous_umbrella::{
-    Capsule, Cone, Cuboid, Cylinder, Disk, Ellipsoid, Mesh, Polygon, Rectangle, Shape, Sphere,
-    Tetrahedron, Torus, Triangle, Triangle3D, BLOCK,
+    Capsule, Combined, Cone, Cuboid, Cylinder, Disk, Ellipsoid, Formula, Mesh, MeshOptions,
+    Polygon, Rectangle, Shape, Sphere, Tetrahedron, Torus, Triangle, Triangle3D, BLOCK,
 };
 
 const SEEDS: [u64; 3] = [0, 7, u64::MAX];
@@ -174,6 +174,54 @@ fn hull() -> Mesh {
     Mesh::convex_hull(&points).unwrap()
 }
 
+/// Two boxes that overlap, with a corner out of place and an open side.
+fn damaged_boxes() -> Mesh {
+    let mut vertices = Vec::new();
+    let mut faces = Vec::new();
+    for (low, side) in [(0.0, 1.0), (0.4, 1.3)] {
+        let first = vertices.len();
+        vertices.extend((0..8).map(|i| {
+            tilt([0, 1, 2].map(|axis| low + side * f64::from(u8::from(i >> axis & 1 == 1))))
+        }));
+        let sides = [
+            [0, 2, 3, 1],
+            [4, 5, 7, 6],
+            [0, 1, 5, 4],
+            [2, 6, 7, 3],
+            [0, 4, 6, 2],
+            [1, 3, 7, 5],
+        ];
+        faces.extend(sides.map(|side| side.map(|i| first + i)));
+    }
+    // One face gets its own copy of a corner, a little away from the first.
+    let [x, y, z] = vertices[0];
+    vertices.push([x + 1e-7, y, z]);
+    faces[0][0] = vertices.len() - 1;
+    faces.pop();
+    let options = MeshOptions::new()
+        .join_corners(1e-5)
+        .close_holes()
+        .fill_overlaps();
+    Mesh::with_options(&vertices, &faces, &options).unwrap()
+}
+
+/// A ball without a cylinder, cut by a mesh, and joined with a torus.
+fn combined() -> Combined<3> {
+    let ball = Sphere::new(1.7, [0.1, 0.3, -0.2]).unwrap();
+    let hole = Cylinder::new(0.6, 5.0, [0.4, 0.1, 0.0]).unwrap();
+    let ring = Torus::new(1.9, 0.3, [0.2, 0.0, 0.1]).unwrap();
+    let cut = Combined::intersection(Combined::difference(ball, hole).unwrap(), hollow_l());
+    Combined::union(cut.unwrap(), ring).unwrap()
+}
+
+/// A formula with all the functions that need care: a processor or a system
+/// library must not choose their last digit.
+fn wavy() -> Formula<3> {
+    let text = "max(x^2 + y^2 + z^2 - 1.3, \
+                abs(sin(4.1*x)*cos(4.1*y) + sin(4.1*y)*cos(4.1*z) + sin(4.1*z)*cos(4.1*x)) - 0.4)";
+    Formula::new(text, [-1.5; 3], [1.5; 3]).unwrap()
+}
+
 fn all_hashes() -> Vec<Hashes> {
     let center = [0.1, -20.3, 3.7];
     let disk = Disk::new(1.7, [0.1, -20.3]).unwrap();
@@ -202,6 +250,8 @@ fn all_hashes() -> Vec<Hashes> {
     let tiny_triangle_3d = Triangle3D::new([a, b, c].map(|p| p.map(|v| v * 1e-300))).unwrap();
     let hollow_l = hollow_l();
     let hull = hull();
+    let boxes = damaged_boxes();
+    let flat = Formula::new("sqrt(x^2 + 2*y^2) - 1 - x*y/3", [-3.0; 2], [3.0; 2]).unwrap();
     let ellipsoid_limits = [
         &ellipsoid.ratios()[..],
         &ellipsoid.law_limits(),
@@ -247,11 +297,15 @@ fn all_hashes() -> Vec<Hashes> {
         ),
         hashes("mesh", &hollow_l, &mesh_limits(&hollow_l)),
         hashes("convex hull", &hull, &mesh_limits(&hull)),
+        hashes("damaged boxes", &boxes, &mesh_limits(&boxes)),
+        hashes("combined", &combined(), &[]),
+        hashes("wavy formula", &wavy(), &[]),
+        hashes("flat formula", &flat, &[]),
     ]
 }
 
 #[rustfmt::skip]
-const EXPECTED: [Hashes; 19] = [
+const EXPECTED: [Hashes; 23] = [
     ("disk", [0xcbf29ce484222325, 0x9bb6d811f89cd041, 0x67709273a63f9de0]),
     ("rectangle", [0xd8b5e18c11fe5562, 0x1e9ed0bcc647852f, 0x4099c8a50780f5df]),
     ("triangle", [0x40d7fe5f0f9f202b, 0x644f3ec42e2bc175, 0x339456d863585749]),
@@ -271,6 +325,10 @@ const EXPECTED: [Hashes; 19] = [
     ("tiny triangle in 3D", [0xd0d08ddf833dedb3, 0xbb88c6a67aebbfb3, 0xdfa85e9f69e5d005]),
     ("mesh", [0xa9c2a662ac83bf11, 0x782ff9d26b0229ef, 0x8144b021e0512fbf]),
     ("convex hull", [0x6608f69f955003af, 0xe530a8f4abcaec5f, 0x230e399fa48e39d6]),
+    ("damaged boxes", [0xadbb9163af4ec11b, 0x82c9507793c0a4a0, 0xf1270b4cde4ff3fa]),
+    ("combined", [0xcbf29ce484222325, 0xa92718ec866f480d, 0x47d8ee897b80b667]),
+    ("wavy formula", [0xcbf29ce484222325, 0x38bb841eacdbd9b9, 0xdd1dc82bc0239093]),
+    ("flat formula", [0xcbf29ce484222325, 0x876e56bfce7ea31e, 0xd482346217b28d24]),
 ];
 
 #[test]

@@ -178,7 +178,7 @@ A seed is a whole number, 0 or more, that fixes the random points.
 - Another seed gives other points.
 - In Python, the seed is optional.
   Without it, you get new points each time.
-- On another operating system, the last digits of the numbers can be a little different.
+- The same seed gives the same points on Windows, Mac and Linux.
 
 ### License
 You can use this project under the [MIT license](LICENSE-MIT) or the [Apache License 2.0](LICENSE-APACHE), as you prefer.
