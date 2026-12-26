@@ -2,6 +2,7 @@ use std::{fmt::Debug, sync::Arc};
 
 use crate::{
     flat::{cross, minus, scale, surrounds},
+    math::length,
     Combined, Shape, ShapeError, Uniform,
 };
 
@@ -130,6 +131,16 @@ impl<const D: usize, S: Shape<D> + Send + ?Sized> Shape<D> for Arc<S> {
     fn surface_point(&self, random: &mut Uniform) -> [f64; D] {
         (**self).surface_point(random)
     }
+
+    // Without these two, a shared shape would lose its fast way to make many
+    // points.
+    fn interior_points(&self, random: &mut Uniform, out: &mut [[f64; D]]) {
+        (**self).interior_points(random, out);
+    }
+
+    fn surface_points(&self, random: &mut Uniform, out: &mut [[f64; D]]) {
+        (**self).surface_points(random, out);
+    }
 }
 
 impl<const D: usize, S: Region<D> + ?Sized> Region<D> for Arc<S> {
@@ -215,20 +226,6 @@ pub(crate) fn box_around<'a, const D: usize>(
 
 pub(crate) fn is_in_box<const D: usize>([low, high]: [[f64; D]; 2], p: [f64; D]) -> bool {
     (0..D).all(|i| low[i] <= p[i] && p[i] <= high[i])
-}
-
-/// The length of a vector. It is right for huge and for tiny numbers too.
-#[inline]
-pub(crate) fn length<const D: usize>(v: [f64; D]) -> f64 {
-    let largest = v.iter().fold(0.0f64, |max, x| max.max(x.abs()));
-    if largest == 0.0 {
-        return 0.0;
-    }
-    largest
-        * v.iter()
-            .map(|x| (x / largest) * (x / largest))
-            .sum::<f64>()
-            .sqrt()
 }
 
 /// Gives a vector a length of 1. The zero vector becomes the first axis.

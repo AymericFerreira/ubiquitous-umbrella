@@ -1,6 +1,7 @@
 use std::f64::consts::{PI, TAU};
 
 use crate::{
+    batch,
     math::sin_cos_turn,
     region::{box_at, check_distance, unit},
     shape::{check_center, check_radius},
@@ -33,25 +34,42 @@ impl Disk {
         self.center
     }
 
-    #[inline]
+    #[inline(always)]
     fn at(&self, r: f64, turn: f64) -> [f64; 2] {
         let (sin, cos) = sin_cos_turn(turn);
         [self.center[0] + r * cos, self.center[1] + r * sin]
     }
+
+    /// The area inside radius r grows like r², so r needs a square root.
+    /// Without it, too many points are near the center.
+    #[inline(always)]
+    fn inside(&self, [share, turn]: [f64; 2]) -> [f64; 2] {
+        self.at(self.radius * share.sqrt(), turn)
+    }
+
+    #[inline(always)]
+    fn on_surface(&self, [turn]: [f64; 1]) -> [f64; 2] {
+        self.at(self.radius, turn)
+    }
 }
 
 impl Shape<2> for Disk {
-    /// The area inside radius r grows like r², so r needs a square root.
-    /// Without it, too many points are near the center.
     #[inline]
     fn interior_point(&self, random: &mut Uniform) -> [f64; 2] {
-        let r = self.radius * random.unit().sqrt();
-        self.at(r, random.unit())
+        self.inside(random.units())
     }
 
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 2] {
-        self.at(self.radius, random.unit())
+        self.on_surface(random.units())
+    }
+
+    fn interior_points(&self, random: &mut Uniform, out: &mut [[f64; 2]]) {
+        batch::fill(self, random, out, Self::inside);
+    }
+
+    fn surface_points(&self, random: &mut Uniform, out: &mut [[f64; 2]]) {
+        batch::fill(self, random, out, Self::on_surface);
     }
 }
 

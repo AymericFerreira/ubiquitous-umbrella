@@ -1,5 +1,7 @@
 use crate::{
-    flat::{scale, turn},
+    batch,
+    flat::{part_at, scale, turn},
+    math::length,
     region::{box_around, edge_length, edge_normal, edges_of, is_in_outline},
     shape::check_vertices,
     Region, Shape, ShapeError, Uniform,
@@ -22,7 +24,7 @@ impl Triangle {
             [to[0] - from[0], to[1] - from[1]]
         };
         let edges = [edge(0), edge(1), edge(2)];
-        let lengths = edges.map(|[x, y]| x.hypot(y));
+        let lengths = edges.map(length);
         let longest = lengths[0].max(lengths[1]).max(lengths[2]);
         // Twice the area, for a triangle scaled to have a longest edge of 1.
         let [a, b] = [edges[0], edges[1]].map(|e| e.map(|v| v / longest));
@@ -50,34 +52,45 @@ impl Triangle {
         self.edge_limits
     }
 
-    /// Returns a point on the outline, and its edge.
-    #[inline]
-    fn on_surface(&self, random: &mut Uniform) -> ([f64; 2], [[f64; 2]; 2]) {
-        let pick = random.unit();
-        let edge = self.edge_limits.iter().filter(|l| pick >= **l).count();
-        let (from, to) = (self.vertices[edge], self.vertices[(edge + 1) % 3]);
-        let t = random.unit();
-        ([0, 1].map(|i| from[i] + t * (to[i] - from[i])), [from, to])
-    }
-}
-
-impl Shape<2> for Triangle {
     /// Two sides of the triangle make a parallelogram. A point in its wrong
     /// half is turned around the middle, so it lands in the triangle.
-    #[inline]
-    fn interior_point(&self, random: &mut Uniform) -> [f64; 2] {
-        let (mut s, mut t) = (random.unit(), random.unit());
-        if s + t > 1.0 {
-            (s, t) = (1.0 - s, 1.0 - t);
-        }
+    #[inline(always)]
+    fn inside(&self, [s, t]: [f64; 2]) -> [f64; 2] {
+        let (s, t) = if s + t > 1.0 {
+            (1.0 - s, 1.0 - t)
+        } else {
+            (s, t)
+        };
         let [a, b, c] = self.vertices;
         [0, 1].map(|i| a[i] + s * (b[i] - a[i]) + t * (c[i] - a[i]))
     }
 
     /// Long edges must get more points than short edges.
+    #[inline(always)]
+    fn on_surface(&self, [pick, t]: [f64; 2]) -> [f64; 2] {
+        let edge = self.edge_limits.iter().filter(|l| pick >= **l).count();
+        let (from, to) = (self.vertices[edge], self.vertices[(edge + 1) % 3]);
+        [0, 1].map(|i| from[i] + t * (to[i] - from[i]))
+    }
+}
+
+impl Shape<2> for Triangle {
+    #[inline]
+    fn interior_point(&self, random: &mut Uniform) -> [f64; 2] {
+        self.inside(random.units())
+    }
+
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 2] {
-        self.on_surface(random).0
+        self.on_surface(random.units())
+    }
+
+    fn interior_points(&self, random: &mut Uniform, out: &mut [[f64; 2]]) {
+        batch::fill(self, random, out, Self::inside);
+    }
+
+    fn surface_points(&self, random: &mut Uniform, out: &mut [[f64; 2]]) {
+        batch::fill(self, random, out, Self::on_surface);
     }
 }
 
@@ -101,7 +114,9 @@ impl Region<2> for Triangle {
     }
 
     fn surface_candidate(&self, random: &mut Uniform) -> Option<([f64; 2], [f64; 2])> {
-        let (p, edge) = self.on_surface(random);
-        Some((p, edge_normal(edge)))
+        let numbers = random.units();
+        let edge = part_at(&self.edge_limits, numbers[0]);
+        let edge = [self.vertices[edge], self.vertices[(edge + 1) % 3]];
+        Some((self.on_surface(numbers), edge_normal(edge)))
     }
 }

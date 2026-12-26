@@ -39,15 +39,35 @@ pub trait Shape<const D: usize>: Sync {
     /// In 2D, the boundary is the outline.
     fn surface_point(&self, random: &mut Uniform) -> [f64; D];
 
+    /// Fills `out` with the next points of [`Shape::interior_point`]. A shape
+    /// can do this faster than one by one, but the bits must be the same.
+    #[doc(hidden)]
+    fn interior_points(&self, random: &mut Uniform, out: &mut [[f64; D]]) {
+        for p in out {
+            *p = self.interior_point(random);
+        }
+    }
+
+    /// Fills `out` with the next points of [`Shape::surface_point`], like
+    /// [`Shape::interior_points`].
+    #[doc(hidden)]
+    fn surface_points(&self, random: &mut Uniform, out: &mut [[f64; D]]) {
+        for p in out {
+            *p = self.surface_point(random);
+        }
+    }
+
     /// Fills `out` with uniform points inside the shape.
     fn fill_interior(&self, out: &mut [[f64; D]], seed: u64) {
-        fill(out, seed, 0, |random| self.interior_point(random));
+        fill(out, seed, 0, |random, out| {
+            self.interior_points(random, out);
+        });
     }
 
     /// Fills `out` with uniform points on the boundary of the shape.
     fn fill_surface(&self, out: &mut [[f64; D]], seed: u64) {
-        fill(out, seed, SURFACE_STREAMS, |random| {
-            self.surface_point(random)
+        fill(out, seed, SURFACE_STREAMS, |random, out| {
+            self.surface_points(random, out);
         });
     }
 
@@ -58,7 +78,9 @@ pub trait Shape<const D: usize>: Sync {
     ///
     /// Panics if the length of `out` is not a multiple of `D`.
     fn fill_interior_columns(&self, out: &mut [f64], seed: u64) {
-        fill_columns(out, seed, 0, |random| self.interior_point(random));
+        fill_columns(out, seed, 0, |random, out| {
+            self.interior_points(random, out);
+        });
     }
 
     /// Same points as [`Shape::fill_surface`], stored column by column.
@@ -67,8 +89,8 @@ pub trait Shape<const D: usize>: Sync {
     ///
     /// Panics if the length of `out` is not a multiple of `D`.
     fn fill_surface_columns(&self, out: &mut [f64], seed: u64) {
-        fill_columns(out, seed, SURFACE_STREAMS, |random| {
-            self.surface_point(random)
+        fill_columns(out, seed, SURFACE_STREAMS, |random, out| {
+            self.surface_points(random, out);
         });
     }
 
@@ -91,13 +113,11 @@ fn fill<const D: usize>(
     out: &mut [[f64; D]],
     seed: u64,
     first_stream: u64,
-    point: impl Fn(&mut Uniform) -> [f64; D] + Sync,
+    points: impl Fn(&mut Uniform, &mut [[f64; D]]) + Sync,
 ) {
     let fill_block = |(index, block): (usize, &mut [[f64; D]])| {
         let mut random = Uniform::new(seed, first_stream + index as u64);
-        for p in block {
-            *p = point(&mut random);
-        }
+        points(&mut random, block);
     };
     if out.len() <= BLOCK {
         // One block: waking up other threads would only cost time.
@@ -111,7 +131,7 @@ fn fill_columns<const D: usize>(
     out: &mut [f64],
     seed: u64,
     first_stream: u64,
-    point: impl Fn(&mut Uniform) -> [f64; D] + Sync,
+    points: impl Fn(&mut Uniform, &mut [[f64; D]]) + Sync,
 ) {
     assert!(
         out.len().is_multiple_of(D),
@@ -129,10 +149,18 @@ fn fill_columns<const D: usize>(
         .collect();
     let fill_block = |(index, block): (usize, &mut [&mut [f64]; D])| {
         let mut random = Uniform::new(seed, first_stream + index as u64);
-        for i in 0..block[0].len() {
-            let p = point(&mut random);
-            for (column, value) in block.iter_mut().zip(p) {
-                column[i] = value;
+        // Points are made in rows. A short table of them stays in the fastest
+        // memory.
+        let mut rows = [[0.0; D]; 64];
+        let count = block[0].len();
+        for start in (0..count).step_by(rows.len()) {
+            let end = count.min(start + rows.len());
+            let rows = &mut rows[..end - start];
+            points(&mut random, rows);
+            for (axis, column) in block.iter_mut().enumerate() {
+                for (value, p) in column[start..end].iter_mut().zip(&*rows) {
+                    *value = p[axis];
+                }
             }
         }
     };

@@ -482,3 +482,32 @@ fn shapes_too_far_from_zero_are_refused() {
         assert!((square.sqrt() - 1.0).abs() < 2e-6);
     }
 }
+
+/// Its two ways to make points give different points, to see which one is used.
+#[derive(Debug)]
+struct TwoWays;
+
+impl Shape<2> for TwoWays {
+    fn interior_point(&self, _: &mut Uniform) -> [f64; 2] {
+        [1.0; 2]
+    }
+
+    fn surface_point(&self, _: &mut Uniform) -> [f64; 2] {
+        [1.0; 2]
+    }
+
+    fn interior_points(&self, _: &mut Uniform, out: &mut [[f64; 2]]) {
+        out.fill([2.0; 2]);
+    }
+
+    fn surface_points(&self, _: &mut Uniform, out: &mut [[f64; 2]]) {
+        out.fill([3.0; 2]);
+    }
+}
+
+#[test]
+fn a_shared_shape_keeps_its_fast_way() {
+    let shared = std::sync::Arc::new(TwoWays);
+    assert_eq!(shared.sample_interior(3, 1), [[2.0; 2]; 3]);
+    assert_eq!(shared.sample_surface(3, 1), [[3.0; 2]; 3]);
+}

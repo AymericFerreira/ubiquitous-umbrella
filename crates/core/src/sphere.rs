@@ -1,6 +1,7 @@
 use std::f64::consts::PI;
 
 use crate::{
+    batch,
     flat::{dot, minus},
     math::{cube_root, sin_cos_turn},
     region::{box_at, check_distance, unit},
@@ -38,30 +39,47 @@ impl Sphere {
     ///
     /// Archimedes: slices of a sphere with the same height have the same
     /// area. So the height is uniform, but the angle from the pole is not.
-    #[inline]
-    fn at_distance(&self, r: f64, random: &mut Uniform) -> [f64; 3] {
-        let height = random.range(-1.0, 1.0);
+    #[inline(always)]
+    fn at_distance(&self, r: f64, [height, turn]: [f64; 2]) -> [f64; 3] {
+        let height = 2.0 * height - 1.0;
         let ring = (1.0 - height * height).sqrt();
-        let (sin, cos) = sin_cos_turn(random.unit());
+        let (sin, cos) = sin_cos_turn(turn);
         [
             self.center[0] + r * ring * cos,
             self.center[1] + r * ring * sin,
             self.center[2] + r * height,
         ]
     }
+
+    /// The volume inside radius r grows like r³, so r needs a cube root.
+    #[inline(always)]
+    fn inside(&self, [share, height, turn]: [f64; 3]) -> [f64; 3] {
+        self.at_distance(self.radius * cube_root(share), [height, turn])
+    }
+
+    #[inline(always)]
+    fn on_surface(&self, numbers: [f64; 2]) -> [f64; 3] {
+        self.at_distance(self.radius, numbers)
+    }
 }
 
 impl Shape<3> for Sphere {
-    /// The volume inside radius r grows like r³, so r needs a cube root.
     #[inline]
     fn interior_point(&self, random: &mut Uniform) -> [f64; 3] {
-        let r = self.radius * cube_root(random.unit());
-        self.at_distance(r, random)
+        self.inside(random.units())
     }
 
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 3] {
-        self.at_distance(self.radius, random)
+        self.on_surface(random.units())
+    }
+
+    fn interior_points(&self, random: &mut Uniform, out: &mut [[f64; 3]]) {
+        batch::fill(self, random, out, Self::inside);
+    }
+
+    fn surface_points(&self, random: &mut Uniform, out: &mut [[f64; 3]]) {
+        batch::fill(self, random, out, Self::on_surface);
     }
 }
 

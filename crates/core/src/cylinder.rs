@@ -1,6 +1,7 @@
 use std::f64::consts::{PI, TAU};
 
 use crate::{
+    batch,
     flat::minus,
     math::sin_cos_turn,
     region::{along, box_at, check_distance, unit},
@@ -58,23 +59,8 @@ impl Cylinder {
         self.side
     }
 
-    /// Returns a point of the surface, and tells if it is on the side.
-    #[inline]
-    fn on_surface(&self, random: &mut Uniform) -> ([f64; 3], bool) {
-        let on_side = random.unit() < self.side;
-        let turn = random.unit();
-        let level = random.range(-0.5, 0.5);
-        let r = self.radius * random.unit().sqrt();
-        let p = if on_side {
-            self.at(self.radius, turn, level)
-        } else {
-            self.at(r, turn, 0.5f64.copysign(level))
-        };
-        (p, on_side)
-    }
-
     /// `level` goes from -0.5 at the bottom to 0.5 at the top.
-    #[inline]
+    #[inline(always)]
     fn at(&self, r: f64, turn: f64, level: f64) -> [f64; 3] {
         let (sin, cos) = sin_cos_turn(turn);
         [
@@ -83,19 +69,40 @@ impl Cylinder {
             self.center[2] + self.height * level,
         ]
     }
+
+    /// Like in a disk, r needs a square root.
+    #[inline(always)]
+    fn inside(&self, [share, turn, level]: [f64; 3]) -> [f64; 3] {
+        self.at(self.radius * share.sqrt(), turn, level - 0.5)
+    }
+
+    #[inline(always)]
+    fn on_surface(&self, [pick, turn, level, share]: [f64; 4]) -> [f64; 3] {
+        let level = level - 0.5;
+        let (r_of_end, end) = (self.radius * share.sqrt(), 0.5f64.copysign(level));
+        let is_on_side = pick < self.side;
+        let r = if is_on_side { self.radius } else { r_of_end };
+        self.at(r, turn, if is_on_side { level } else { end })
+    }
 }
 
 impl Shape<3> for Cylinder {
-    /// Like in a disk, r needs a square root.
     #[inline]
     fn interior_point(&self, random: &mut Uniform) -> [f64; 3] {
-        let r = self.radius * random.unit().sqrt();
-        self.at(r, random.unit(), random.range(-0.5, 0.5))
+        self.inside(random.units())
     }
 
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 3] {
-        self.on_surface(random).0
+        self.on_surface(random.units())
+    }
+
+    fn interior_points(&self, random: &mut Uniform, out: &mut [[f64; 3]]) {
+        batch::fill(self, random, out, Self::inside);
+    }
+
+    fn surface_points(&self, random: &mut Uniform, out: &mut [[f64; 3]]) {
+        batch::fill(self, random, out, Self::on_surface);
     }
 }
 
@@ -119,9 +126,10 @@ impl Region<3> for Cylinder {
     }
 
     fn surface_candidate(&self, random: &mut Uniform) -> Option<([f64; 3], [f64; 3])> {
-        let (p, on_side) = self.on_surface(random);
+        let numbers = random.units();
+        let p = self.on_surface(numbers);
         let [x, y, z] = minus(p, self.center);
-        let normal = if on_side {
+        let normal = if numbers[0] < self.side {
             let [x, y] = unit([x, y]);
             [x, y, 0.0]
         } else {

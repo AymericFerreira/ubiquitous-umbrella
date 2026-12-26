@@ -1,8 +1,10 @@
 use crate::{
+    batch,
     flat::{
-        dot, edge_point, extent, minus, pick, scale, to_limits, triangle_area, triangle_point,
+        dot, extent, in_triangle, minus, on_edge, part_at, scale, to_limits, triangle_area,
         THINNEST,
     },
+    math::length,
     region::{box_around, edge_length, edges_of, triangle_size, unit},
     shape::check_vertices,
     Region, Shape, ShapeError, Uniform,
@@ -35,8 +37,7 @@ impl Triangle3D {
         }
         let mut edge_limits = [0, 1, 2].map(|i| {
             let (from, to) = (scaled[i], scaled[(i + 1) % 3]);
-            let [x, y, z] = [0, 1, 2].map(|axis| to[axis] - from[axis]);
-            x.hypot(y).hypot(z)
+            length(minus(to, from))
         });
         to_limits(&mut edge_limits);
         Ok(Self {
@@ -55,19 +56,37 @@ impl Triangle3D {
     pub fn edge_limits(&self) -> [f64; 3] {
         self.edge_limits
     }
+
+    #[inline(always)]
+    fn inside(&self, numbers: [f64; 2]) -> [f64; 3] {
+        in_triangle(self.vertices, numbers)
+    }
+
+    /// Long edges must get more points than short edges.
+    #[inline(always)]
+    fn on_surface(&self, [pick, share]: [f64; 2]) -> [f64; 3] {
+        let edge = part_at(&self.edge_limits, pick);
+        on_edge([self.vertices[edge], self.vertices[(edge + 1) % 3]], share)
+    }
 }
 
 impl Shape<3> for Triangle3D {
     #[inline]
     fn interior_point(&self, random: &mut Uniform) -> [f64; 3] {
-        triangle_point(self.vertices, random)
+        self.inside(random.units())
     }
 
-    /// Long edges must get more points than short edges.
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 3] {
-        let edge = pick(&self.edge_limits, random);
-        edge_point([self.vertices[edge], self.vertices[(edge + 1) % 3]], random)
+        self.on_surface(random.units())
+    }
+
+    fn interior_points(&self, random: &mut Uniform, out: &mut [[f64; 3]]) {
+        batch::fill(self, random, out, Self::inside);
+    }
+
+    fn surface_points(&self, random: &mut Uniform, out: &mut [[f64; 3]]) {
+        batch::fill(self, random, out, Self::on_surface);
     }
 }
 
@@ -91,9 +110,10 @@ impl Region<3> for Triangle3D {
     }
 
     fn surface_candidate(&self, random: &mut Uniform) -> Option<([f64; 3], [f64; 3])> {
-        let edge = pick(&self.edge_limits, random);
+        let [pick, share] = random.units();
+        let edge = part_at(&self.edge_limits, pick);
         let mut near = [0, 1, 2].map(|i| self.vertices[(edge + i) % 3]);
-        let p = edge_point([near[0], near[1]], random);
+        let p = on_edge([near[0], near[1]], share);
         // Go from the edge to the third corner, at a right angle to the edge.
         scale(&mut near);
         let [from, to, third] = near;

@@ -1,4 +1,6 @@
 use crate::{
+    batch,
+    flat::part_at,
     region::{along, box_at, check_distance, product},
     shape::{check_center, check_size},
     Region, Shape, ShapeError, Uniform,
@@ -47,43 +49,48 @@ impl Cuboid {
         self.face_limits
     }
 
-    /// Returns a point on the surface of the unit cube, and the axis across
-    /// its face.
-    #[inline]
-    fn on_surface(&self, random: &mut Uniform) -> ([f64; 3], usize) {
-        let pick = random.unit();
-        let fixed_axis = self.face_limits.iter().filter(|l| pick >= **l).count();
-        let mut unit = unit_point(random);
-        unit[fixed_axis] = 0.5f64.copysign(unit[fixed_axis]);
-        (unit, fixed_axis)
-    }
-
     /// Places a point from the unit cube, centered on 0, in the cuboid.
-    #[inline]
+    #[inline(always)]
     fn at(&self, unit: [f64; 3]) -> [f64; 3] {
         [0, 1, 2].map(|i| self.center[i] + self.size[i] * unit[i])
     }
-}
 
-#[inline]
-fn unit_point(random: &mut Uniform) -> [f64; 3] {
-    [
-        random.range(-0.5, 0.5),
-        random.range(-0.5, 0.5),
-        random.range(-0.5, 0.5),
-    ]
+    #[inline(always)]
+    fn inside(&self, numbers: [f64; 3]) -> [f64; 3] {
+        self.at(numbers.map(|v| v - 0.5))
+    }
+
+    /// Large faces must get more points than small faces.
+    #[inline(always)]
+    fn on_surface(&self, [pick, x, y, z]: [f64; 4]) -> [f64; 3] {
+        let [x, y, z] = [x - 0.5, y - 0.5, z - 0.5];
+        self.at(if pick < self.face_limits[0] {
+            [0.5f64.copysign(x), y, z]
+        } else if pick < self.face_limits[1] {
+            [x, 0.5f64.copysign(y), z]
+        } else {
+            [x, y, 0.5f64.copysign(z)]
+        })
+    }
 }
 
 impl Shape<3> for Cuboid {
     #[inline]
     fn interior_point(&self, random: &mut Uniform) -> [f64; 3] {
-        self.at(unit_point(random))
+        self.inside(random.units())
     }
 
-    /// Large faces must get more points than small faces.
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 3] {
-        self.at(self.on_surface(random).0)
+        self.on_surface(random.units())
+    }
+
+    fn interior_points(&self, random: &mut Uniform, out: &mut [[f64; 3]]) {
+        batch::fill(self, random, out, Self::inside);
+    }
+
+    fn surface_points(&self, random: &mut Uniform, out: &mut [[f64; 3]]) {
+        batch::fill(self, random, out, Self::on_surface);
     }
 }
 
@@ -106,7 +113,9 @@ impl Region<3> for Cuboid {
     }
 
     fn surface_candidate(&self, random: &mut Uniform) -> Option<([f64; 3], [f64; 3])> {
-        let (unit, axis) = self.on_surface(random);
-        Some((self.at(unit), along(axis, unit[axis])))
+        let numbers = random.units();
+        let axis = part_at(&self.face_limits, numbers[0]);
+        let side = numbers[1 + axis] - 0.5;
+        Some((self.on_surface(numbers), along(axis, side)))
     }
 }

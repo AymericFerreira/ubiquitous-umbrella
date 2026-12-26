@@ -1,9 +1,10 @@
 use std::f64::consts::PI;
 
 use crate::{
+    batch,
     flat::minus,
-    math::sin_cos_turn,
-    region::{box_at, check_distance, length, unit},
+    math::{length, sin_cos_turn},
+    region::{box_at, check_distance, unit},
     shape::{check_center, check_radius},
     Region, Shape, ShapeError, Uniform,
 };
@@ -62,35 +63,52 @@ impl Torus {
     /// To get this, some points move to the mirror place, at `-out`. The
     /// chance to be outside is then (1 + |out| / major_radius) / 2, against
     /// (1 - |out| / major_radius) / 2 inside. No point is thrown away.
-    #[inline]
-    fn at(&self, r: f64, random: &mut Uniform) -> [f64; 3] {
-        let (sin, cos) = sin_cos_turn(random.unit());
-        let mut out = r * cos;
-        if random.range(-1.0, 1.0) >= out / self.major_radius {
-            out = -out;
-        }
+    #[inline(always)]
+    fn at(&self, r: f64, [tube_turn, mirror, turn]: [f64; 3]) -> [f64; 3] {
+        let (sin, cos) = sin_cos_turn(tube_turn);
+        let out = r * cos;
+        let stays = 2.0 * mirror - 1.0 < out / self.major_radius;
+        let out = if stays { out } else { -out };
         let ring = self.major_radius + out;
         let up = r * sin;
-        let (sin, cos) = sin_cos_turn(random.unit());
+        let (sin, cos) = sin_cos_turn(turn);
         [
             self.center[0] + ring * cos,
             self.center[1] + ring * sin,
             self.center[2] + up,
         ]
     }
+
+    /// Like in a disk, r needs a square root.
+    #[inline(always)]
+    fn inside(&self, [share, tube_turn, mirror, turn]: [f64; 4]) -> [f64; 3] {
+        let r = self.minor_radius * share.sqrt();
+        self.at(r, [tube_turn, mirror, turn])
+    }
+
+    #[inline(always)]
+    fn on_surface(&self, numbers: [f64; 3]) -> [f64; 3] {
+        self.at(self.minor_radius, numbers)
+    }
 }
 
 impl Shape<3> for Torus {
-    /// Like in a disk, r needs a square root.
     #[inline]
     fn interior_point(&self, random: &mut Uniform) -> [f64; 3] {
-        let r = self.minor_radius * random.unit().sqrt();
-        self.at(r, random)
+        self.inside(random.units())
     }
 
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 3] {
-        self.at(self.minor_radius, random)
+        self.on_surface(random.units())
+    }
+
+    fn interior_points(&self, random: &mut Uniform, out: &mut [[f64; 3]]) {
+        batch::fill(self, random, out, Self::inside);
+    }
+
+    fn surface_points(&self, random: &mut Uniform, out: &mut [[f64; 3]]) {
+        batch::fill(self, random, out, Self::on_surface);
     }
 }
 

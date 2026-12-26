@@ -1,7 +1,9 @@
 use std::{cmp::Ordering, collections::VecDeque};
 
 use crate::{
-    flat::{edge_point, extent, pick, scale, surrounds, to_limits, triangle_point, turn, THINNEST},
+    batch,
+    flat::{extent, in_triangle, on_edge, part_at, scale, surrounds, to_limits, turn, THINNEST},
+    math::length,
     region::{box_around, edge_length, edge_normal, is_in_outline},
     shape::check_vertices,
     Region, Shape, ShapeError, Uniform,
@@ -74,7 +76,7 @@ impl Polygon {
         let mut edge_limits: Vec<_> = scaled_rings
             .iter()
             .flat_map(|ring| edges(ring))
-            .map(|[from, to]| (to[0] - from[0]).hypot(to[1] - from[1]))
+            .map(|[from, to]| length([to[0] - from[0], to[1] - from[1]]))
             .collect();
         to_limits(&mut edge_limits);
         let mut triangle_limits: Vec<_> = triangles
@@ -119,20 +121,38 @@ impl Polygon {
     pub fn triangle_limits(&self) -> &[f64] {
         &self.triangle_limits
     }
-}
 
-impl Shape<2> for Polygon {
     /// Large triangles must get more points than small triangles.
-    #[inline]
-    fn interior_point(&self, random: &mut Uniform) -> [f64; 2] {
-        let triangle = self.triangles[pick(&self.triangle_limits, random)];
-        triangle_point(triangle, random)
+    #[inline(always)]
+    fn inside(&self, [pick, s, t]: [f64; 3]) -> [f64; 2] {
+        let triangle = self.triangles[part_at(&self.triangle_limits, pick)];
+        in_triangle(triangle, [s, t])
     }
 
     /// Long edges must get more points than short edges.
+    #[inline(always)]
+    fn on_surface(&self, [pick, share]: [f64; 2]) -> [f64; 2] {
+        on_edge(self.edges[part_at(&self.edge_limits, pick)], share)
+    }
+}
+
+impl Shape<2> for Polygon {
+    #[inline]
+    fn interior_point(&self, random: &mut Uniform) -> [f64; 2] {
+        self.inside(random.units())
+    }
+
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 2] {
-        edge_point(self.edges[pick(&self.edge_limits, random)], random)
+        self.on_surface(random.units())
+    }
+
+    fn interior_points(&self, random: &mut Uniform, out: &mut [[f64; 2]]) {
+        batch::fill(self, random, out, Self::inside);
+    }
+
+    fn surface_points(&self, random: &mut Uniform, out: &mut [[f64; 2]]) {
+        batch::fill(self, random, out, Self::on_surface);
     }
 }
 
@@ -158,8 +178,9 @@ impl Region<2> for Polygon {
     }
 
     fn surface_candidate(&self, random: &mut Uniform) -> Option<([f64; 2], [f64; 2])> {
-        let edge = self.edges[pick(&self.edge_limits, random)];
-        Some((edge_point(edge, random), edge_normal(edge)))
+        let [pick, share] = random.units();
+        let edge = self.edges[part_at(&self.edge_limits, pick)];
+        Some((on_edge(edge, share), edge_normal(edge)))
     }
 }
 
@@ -195,7 +216,7 @@ fn edges(vertices: &[[f64; 2]]) -> impl Iterator<Item = [[f64; 2]; 2]> + '_ {
 /// Tells if all the vertices are on one line, or too close to it.
 fn is_flat(vertices: &[[f64; 2]]) -> bool {
     let start = vertices[0];
-    let distance = |p: &[f64; 2]| (p[0] - start[0]).hypot(p[1] - start[1]);
+    let distance = |p: &[f64; 2]| length([p[0] - start[0], p[1] - start[1]]);
     let farthest = vertices
         .iter()
         .copied()
@@ -254,7 +275,10 @@ fn find_touch(rings: &[&[[f64; 2]]]) -> Option<[usize; 2]> {
     // Edges sorted from left to right. An edge can only touch the ones that
     // start before its right end. So most pairs are never looked at.
     let mut order: Vec<_> = (0..edges.len()).collect();
-    order.sort_by(|i, j| low(*i, 0).total_cmp(&low(*j, 0)));
+    // `min` gives -0 or 0 for two equal numbers, and systems differ in this. So
+    // -0 and 0 must count as equal here.
+    let compare = |i: usize, j: usize| low(i, 0).partial_cmp(&low(j, 0));
+    order.sort_by(|i, j| compare(*i, *j).unwrap_or(Ordering::Equal));
     let follows = |i: usize, j: usize| j == next[i];
     order.iter().enumerate().find_map(|(place, &i)| {
         order[place + 1..]
@@ -340,7 +364,8 @@ fn find_bridge(from: [f64; 2], ring: &[usize], vertices: &[[f64; 2]]) -> Option<
     let at = |place: usize| vertices[ring[place % n]];
     let distance = |place: usize| {
         let to = at(place);
-        (to[0] - from[0]).powi(2) + (to[1] - from[1]).powi(2)
+        let (x, y) = (to[0] - from[0], to[1] - from[1]);
+        x * x + y * y
     };
     let mut places: Vec<_> = (0..n)
         .filter(|&place| compare(&at(place), &from).is_lt())
