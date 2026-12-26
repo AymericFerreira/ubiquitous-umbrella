@@ -129,6 +129,15 @@ theorem ae_snd {X Y : Type*} [MeasurableSpace X] [MeasurableSpace Y] {μ : Measu
     [SFinite ν] {p : Y → Prop} (h : ∀ᵐ y ∂ν, p y) : ∀ᵐ x ∂μ.prod ν, p x.2 :=
   Measure.quasiMeasurePreserving_snd.ae h
 
+/-- A density that is a function of the result can be put before or after the step. -/
+theorem map_density {α β : Type*} [MeasurableSpace α] [MeasurableSpace β] (μ : Measure α)
+    {F : α → β} (hF : Measurable F) {g : β → ℝ≥0∞} (hg : Measurable g) :
+    Measure.map F (μ.withDensity fun x => g (F x)) = (Measure.map F μ).withDensity g := by
+  refine Measure.ext_of_lintegral _ fun f hf => ?_
+  rw [lintegral_withDensity_eq_lintegral_mul _ hg hf, lintegral_map (hg.mul hf) hF,
+    lintegral_map hf hF]
+  exact lintegral_withDensity_eq_lintegral_mul _ (hg.comp hF) (hf.comp hF)
+
 /-! The random numbers can be used in any order, and some can stay unused. -/
 
 theorem numbers_swap : MeasurePreserving (fun x : ℝ × ℝ => (x.2, x.1)) units2 units2 :=

@@ -374,12 +374,7 @@ theorem onSurface_uniform {major minor : ℝ} (hr : 0 < minor) (hR : minor ≤ m
       have : |cosTurn t| ≤ 1 := abs_cos_le_one _
       nlinarith)
     -- The density of the tube angle after the mirror trick.
-    have hdens : (Measure.map (rim minor) unit).withDensity (fun q => ENNReal.ofReal (1 + w q))
-        = Measure.map (rim minor) (unit.withDensity fun t => ENNReal.ofReal (1 + w (rim minor t))) := by
-      refine Measure.ext_of_lintegral _ fun f hf => ?_
-      rw [lintegral_withDensity_eq_lintegral_mul _ (by fun_prop) hf, lintegral_map (by fun_prop) hrim,
-        lintegral_map hf hrim, lintegral_withDensity_eq_lintegral_mul _ (by fun_prop) (by fun_prop)]
-      rfl
+    have hdens := map_density unit hrim (g := fun q => ENNReal.ofReal (1 + w q)) (by fun_prop)
     let G : (ℝ × ℝ) × ℝ → E3 := fun p =>
       !₂[(major + p.1.1) * cosTurn p.2, (major + p.1.1) * sinTurn p.2, p.1.2]
     have hG : Measurable G := by fun_prop
@@ -393,7 +388,7 @@ theorem onSurface_uniform {major minor : ℝ} (hr : 0 < minor) (hR : minor ≤ m
       change Measure.map (G ∘ Prod.map (flip w mirrored ∘ Prod.map (rim minor) id) id) _ = _
       rw [← Measure.map_map hG m2, ← Measure.map_prod_map _ _ (hflip.comp m1) measurable_id,
         ← Measure.map_map hflip m1, ← Measure.map_prod_map _ _ hrim measurable_id, Measure.map_id, hlaw,
-        hdens, ← Measure.map_id (μ := unit), Measure.map_prod_map _ _ hrim measurable_id,
+        ← hdens, ← Measure.map_id (μ := unit), Measure.map_prod_map _ _ hrim measurable_id,
         Measure.map_id, Measure.map_map hG m1, prod_withDensity_left (by fun_prop), ← harea,
         ← Measure.map_smul _ (by unfold turnCurve; fun_prop)]
       congr 1
