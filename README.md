@@ -50,6 +50,22 @@ Every shape has the same two functions:
 Only an open `Mesh` has no interior.
 Then `sample_interior` raises an error that gives the reason.
 
+### Averages with far fewer points
+
+Do you want the average of something over a shape?
+Add `even=True`: the points then avoid the groups and gaps of random points.
+
+```python
+from ubiquitous_umbrella import Sphere
+
+points = Sphere().sample_interior(1024, seed=42, even=True)
+print(points.shape)  # (1024, 3)
+```
+
+To get an average right to 0.1%, we needed about 500 even points instead of 340 000 random points.
+This is for smooth functions on the basic shapes.
+The [lesson on even points](doc/Even.md) explains when to use them, and when not to.
+
 ### See the points
 
 ```python
@@ -131,7 +147,7 @@ If you are new to this, start with the disk.
 For a convex solid, the corners are enough.
 A solid with inward corners, holes or cavities also needs its faces, because the corners do not tell where the faces are.
 
-One more lesson explains [how to check that points are uniform](doc/Uniformity.md).
+Two more lessons explain [how to check that points are uniform](doc/Uniformity.md) and [how to spread points evenly](doc/Even.md).
 
 ### Seeds
 

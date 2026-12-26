@@ -869,6 +869,19 @@ def uniformity():
     save(fig, "uniformity.png")
 
 
+def even_disk():
+    n = 512
+    fig, axes = plt.subplots(1, 2, figsize=(9, 4.8))
+    for ax, even in zip(axes, (False, True)):
+        outline(ax, *circle())
+        bare(ax, (-1.05, 1.05), (-1.05, 1.05))
+        points = Disk().sample_interior(n, seed=SEED, even=even)
+        ax.scatter(*points.T, s=9, color=RIGHT if even else LINE, linewidths=0)
+    title(axes[0], "Random points", LINE)
+    title(axes[1], "Even points", RIGHT)
+    save(fig, "even_disk.png")
+
+
 if __name__ == "__main__":
     IMAGES.mkdir(exist_ok=True)
     disk_interior()
@@ -898,3 +911,4 @@ if __name__ == "__main__":
     capsule_interior()
     capsule_surface()
     uniformity()
+    even_disk()

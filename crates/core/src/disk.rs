@@ -1,4 +1,5 @@
 use crate::{
+    even::{self, Part},
     math::sin_cos_turn,
     shape::{check_center, check_radius},
     Shape, ShapeError, Uniform,
@@ -48,5 +49,17 @@ impl Shape<2> for Disk {
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 2] {
         self.at(self.radius, random.unit())
+    }
+
+    fn fill_interior_even(&self, out: &mut [[f64; 2]], seed: u64) {
+        even::fill(out, seed, Part::Interior, |[u, v, _]| {
+            self.at(self.radius * u.sqrt(), v)
+        });
+    }
+
+    fn fill_surface_even(&self, out: &mut [[f64; 2]], seed: u64) {
+        even::fill(out, seed, Part::Surface, |[u, _, _]| {
+            self.at(self.radius, u)
+        });
     }
 }

@@ -1,6 +1,7 @@
 use robust::{orient3d, Coord3D};
 
 use crate::{
+    even::{self, Part},
     flat::{
         extent, pick, scale, tetrahedron_point, to_limits, triangle_area, triangle_point, THINNEST,
     },
@@ -68,5 +69,18 @@ impl Shape<3> for Tetrahedron {
     fn surface_point(&self, random: &mut Uniform) -> [f64; 3] {
         let face = FACES[pick(&self.face_limits, random)];
         triangle_point(face.map(|i| self.vertices[i]), random)
+    }
+
+    fn fill_interior_even(&self, out: &mut [[f64; 3]], seed: u64) {
+        even::fill(out, seed, Part::Interior, |unit| {
+            even::tetrahedron_point(self.vertices, unit)
+        });
+    }
+
+    fn fill_surface_even(&self, out: &mut [[f64; 3]], seed: u64) {
+        even::fill(out, seed, Part::Surface, |[u, v, _]| {
+            let (face, rest) = even::pick(&self.face_limits, u);
+            even::triangle_point(FACES[face].map(|i| self.vertices[i]), [rest, v])
+        });
     }
 }

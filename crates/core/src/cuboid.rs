@@ -1,4 +1,5 @@
 use crate::{
+    even::{self, Part},
     shape::{check_center, check_size},
     Shape, ShapeError, Uniform,
 };
@@ -75,5 +76,30 @@ impl Shape<3> for Cuboid {
         let mut unit = unit_point(random);
         unit[fixed_axis] = 0.5f64.copysign(unit[fixed_axis]);
         self.at(unit)
+    }
+
+    fn fill_interior_even(&self, out: &mut [[f64; 3]], seed: u64) {
+        even::fill(out, seed, Part::Interior, |unit| {
+            self.at(unit.map(|u| u - 0.5))
+        });
+    }
+
+    fn fill_surface_even(&self, out: &mut [[f64; 3]], seed: u64) {
+        even::fill(out, seed, Part::Surface, |[u, v, _]| {
+            // The 4 sides make a belt. The top and the bottom are its two ends.
+            let [x, y] = self.face_limits;
+            let [x, y, z] = [x / 2.0, (y - x) / 2.0, (1.0 - y) / 2.0];
+            let limits = [z, z + y, z + y + x, z + 2.0 * y + x, 1.0 - z, 1.0];
+            let (face, t) = even::pick(&limits, u);
+            let (t, v) = (t - 0.5, v - 0.5);
+            self.at(match face {
+                0 => [t, v, -0.5],
+                1 => [t, -0.5, v],
+                2 => [0.5, t, v],
+                3 => [-t, 0.5, v],
+                4 => [-0.5, -t, v],
+                _ => [t, v, 0.5],
+            })
+        });
     }
 }

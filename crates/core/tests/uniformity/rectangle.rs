@@ -1,6 +1,6 @@
-use ubiquitous_umbrella::{Rectangle, Shape};
+use ubiquitous_umbrella::Rectangle;
 
-use crate::checks::{is_uniform, unit_points, N};
+use crate::checks::{interiors, is_uniform, surfaces, unit_points, N};
 
 const SIZE: [f64; 2] = [5.0, 0.8];
 const CENTER: [f64; 2] = [3.0, -7.0];
@@ -34,14 +34,16 @@ fn unroll(p: &[f64; 2]) -> [f64; 1] {
 
 #[test]
 fn interior() {
-    let points = rectangle().sample_interior(N, 1);
-    assert!(is_uniform(&points.iter().map(unit).collect::<Vec<_>>()));
+    for points in interiors(&rectangle(), N) {
+        assert!(is_uniform(&points.iter().map(unit).collect::<Vec<_>>()));
+    }
 }
 
 #[test]
 fn surface() {
-    let points = rectangle().sample_surface(N, 1);
-    assert!(is_uniform(&points.iter().map(unroll).collect::<Vec<_>>()));
+    for points in surfaces(&rectangle(), N) {
+        assert!(is_uniform(&points.iter().map(unroll).collect::<Vec<_>>()));
+    }
 }
 
 #[test]

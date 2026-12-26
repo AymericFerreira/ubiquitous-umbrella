@@ -1,4 +1,5 @@
 use crate::{
+    even::{self, Part},
     math::sin_cos_turn,
     shape::{check_center, check_height, check_radius},
     Shape, ShapeError, Uniform,
@@ -84,5 +85,25 @@ impl Shape<3> for Cylinder {
         } else {
             self.at(r, turn, 0.5f64.copysign(level))
         }
+    }
+
+    fn fill_interior_even(&self, out: &mut [[f64; 3]], seed: u64) {
+        even::fill(out, seed, Part::Interior, |[u, v, w]| {
+            self.at(self.radius * u.sqrt(), v, w - 0.5)
+        });
+    }
+
+    fn fill_surface_even(&self, out: &mut [[f64; 3]], seed: u64) {
+        even::fill(out, seed, Part::Surface, |[u, v, _]| {
+            // From the middle of the bottom, up the side, to the middle of the
+            // top. There is no jump on the way.
+            let end = (1.0 - self.side) / 2.0;
+            let (part, t) = even::pick(&[end, end + self.side, 1.0], u);
+            match part {
+                0 => self.at(self.radius * t.sqrt(), v, -0.5),
+                1 => self.at(self.radius, v, t - 0.5),
+                _ => self.at(self.radius * (1.0 - t).sqrt(), v, 0.5),
+            }
+        });
     }
 }

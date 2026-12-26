@@ -1,4 +1,9 @@
-use crate::{shape::check_vertices, Shape, ShapeError, Uniform};
+use crate::{
+    even::{self, Part},
+    flat::mix,
+    shape::check_vertices,
+    Shape, ShapeError, Uniform,
+};
 
 /// A triangle in 2D, given by its 3 vertices. Its boundary is the outline.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -67,5 +72,19 @@ impl Shape<2> for Triangle {
         let (from, to) = (self.vertices[edge], self.vertices[(edge + 1) % 3]);
         let t = random.unit();
         [0, 1].map(|i| from[i] + t * (to[i] - from[i]))
+    }
+
+    fn fill_interior_even(&self, out: &mut [[f64; 2]], seed: u64) {
+        even::fill(out, seed, Part::Interior, |[u, v, _]| {
+            even::triangle_point(self.vertices, [u, v])
+        });
+    }
+
+    fn fill_surface_even(&self, out: &mut [[f64; 2]], seed: u64) {
+        even::fill(out, seed, Part::Surface, |[u, _, _]| {
+            let [first, second] = self.edge_limits;
+            let (edge, t) = even::pick(&[first, second, 1.0], u);
+            mix(self.vertices[edge], [self.vertices[(edge + 1) % 3]], [t])
+        });
     }
 }

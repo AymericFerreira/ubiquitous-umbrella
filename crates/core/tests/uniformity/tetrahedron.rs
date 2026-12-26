@@ -1,6 +1,6 @@
-use ubiquitous_umbrella::{Shape, Tetrahedron};
+use ubiquitous_umbrella::Tetrahedron;
 
-use crate::checks::{is_uniform, unit_points, N};
+use crate::checks::{interiors, is_uniform, surfaces, unit_points, N};
 
 pub const VERTICES: [[f64; 3]; 4] = [
     [3.0, -7.0, 11.0],
@@ -77,24 +77,26 @@ fn from_shares(shares: [f64; 4]) -> [f64; 3] {
 
 #[test]
 fn interior() {
-    let points = tetrahedron().sample_interior(N, 1);
-    let units: Vec<_> = points.iter().map(unit).collect();
-    assert!(units
-        .iter()
-        .flatten()
-        .all(|v| (-1e-9..1.0 + 1e-9).contains(v)));
-    assert!(is_uniform(&units));
+    for points in interiors(&tetrahedron(), N) {
+        let units: Vec<_> = points.iter().map(unit).collect();
+        assert!(units
+            .iter()
+            .flatten()
+            .all(|v| (-1e-9..1.0 + 1e-9).contains(v)));
+        assert!(is_uniform(&units));
+    }
 }
 
 #[test]
 fn surface() {
-    let points = tetrahedron().sample_surface(N, 1);
-    let units: Vec<_> = points.iter().map(unroll).collect();
-    assert!(units
-        .iter()
-        .flatten()
-        .all(|v| (-1e-9..1.0 + 1e-9).contains(v)));
-    assert!(is_uniform(&units));
+    for points in surfaces(&tetrahedron(), N) {
+        let units: Vec<_> = points.iter().map(unroll).collect();
+        assert!(units
+            .iter()
+            .flatten()
+            .all(|v| (-1e-9..1.0 + 1e-9).contains(v)));
+        assert!(is_uniform(&units));
+    }
 }
 
 #[test]

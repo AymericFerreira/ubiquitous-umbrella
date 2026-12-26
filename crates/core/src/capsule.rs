@@ -1,4 +1,5 @@
 use crate::{
+    even::{self, Part},
     math::{cube_root, sin_cos_turn},
     shape::{check_center, check_height, check_radius},
     Shape, ShapeError, Uniform,
@@ -84,6 +85,15 @@ impl Capsule {
         self.at(r * ring, turn, end + r * level)
     }
 
+    /// Same, but `r` is the distance to the axis, as if the cut was as wide
+    /// as the cylinder.
+    #[inline]
+    fn on_balls_cut(&self, r: f64, turn: f64, level: f64) -> [f64; 3] {
+        let ring = (1.0 - level * level).sqrt();
+        let end = (self.height / 2.0).copysign(level);
+        self.at(r * ring, turn, end + self.radius * level)
+    }
+
     #[inline]
     fn at(&self, r: f64, turn: f64, z: f64) -> [f64; 3] {
         let (sin, cos) = sin_cos_turn(turn);
@@ -121,5 +131,34 @@ impl Shape<3> for Capsule {
         } else {
             self.on_balls(self.radius, turn, level)
         }
+    }
+
+    fn fill_interior_even(&self, out: &mut [[f64; 3]], seed: u64) {
+        even::fill(out, seed, Part::Interior, |[u, v, w]| {
+            // From the lowest point to the highest one. At each level, the
+            // cut is a disk.
+            let end = (1.0 - self.cylinder_volume) / 2.0;
+            let (part, t) = even::pick(&[end, end + self.cylinder_volume, 1.0], u);
+            let r = self.radius * v.sqrt();
+            match part {
+                0 => self.on_balls_cut(r, w, -even::half_ball_height(1.0 - t)),
+                1 => self.on_cylinder(r, w, 2.0 * t - 1.0),
+                _ => self.on_balls_cut(r, w, even::half_ball_height(t)),
+            }
+        });
+    }
+
+    fn fill_surface_even(&self, out: &mut [[f64; 3]], seed: u64) {
+        even::fill(out, seed, Part::Surface, |[u, v, _]| {
+            // Archimedes: a slice of a ball has the same area as a slice of
+            // the cylinder around it. So all the levels are equal.
+            let end = (1.0 - self.cylinder_surface) / 2.0;
+            let (part, t) = even::pick(&[end, end + self.cylinder_surface, 1.0], u);
+            match part {
+                0 => self.on_balls(self.radius, v, -(1.0 - t)),
+                1 => self.on_cylinder(self.radius, v, 2.0 * t - 1.0),
+                _ => self.on_balls(self.radius, v, t),
+            }
+        });
     }
 }

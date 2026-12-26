@@ -879,3 +879,121 @@ fn small_parts_can_be_far_from_each_other() {
         }
     }
 }
+
+type EvenSample = Box<dyn Fn(usize, u64) -> Vec<Vec<f64>> + Sync>;
+
+/// One of each shape, near 0, as closures that give even points.
+fn even_samples() -> Vec<(&'static str, EvenSample)> {
+    fn add<const D: usize>(
+        list: &mut Vec<(&'static str, EvenSample)>,
+        name: &'static str,
+        shape: impl Shape<D> + Clone + 'static,
+    ) {
+        let copy = shape.clone();
+        let flat = |points: Vec<[f64; D]>| points.iter().map(|p| p.to_vec()).collect();
+        list.push((
+            name,
+            Box::new(move |n, seed| flat(copy.sample_interior_even(n, seed))),
+        ));
+        list.push((
+            name,
+            Box::new(move |n, seed| flat(shape.sample_surface_even(n, seed))),
+        ));
+    }
+    let list = &mut Vec::new();
+    let corners = [[0.0; 3], [2.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.5]];
+    let square = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];
+    let hole = [[-0.5, -0.5], [0.5, -0.5], [0.0, 0.5]];
+    let l_shape = [
+        [0.0, 0.0],
+        [2.0, 0.0],
+        [2.0, 1.0],
+        [1.0, 1.0],
+        [1.0, 2.0],
+        [0.0, 2.0],
+    ];
+    let points: Vec<_> = [0.0, 1.0]
+        .iter()
+        .flat_map(|z| l_shape.map(|[x, y]| [x, y + 0.3 * x, z + 0.1 * y]))
+        .collect();
+    let mut faces = vec![vec![0, 1, 2, 3, 4, 5], vec![6, 7, 8, 9, 10, 11]];
+    faces.extend((0..6).map(|i| vec![i, (i + 1) % 6, (i + 1) % 6 + 6, i + 6]));
+    add(list, "disk", Disk::new(1.0, [0.0; 2]).unwrap());
+    add(
+        list,
+        "rectangle",
+        Rectangle::new([2.0, 0.7], [0.0; 2]).unwrap(),
+    );
+    add(
+        list,
+        "triangle",
+        Triangle::new([[0.0, 0.0], [2.0, 0.0], [0.5, 1.0]]).unwrap(),
+    );
+    add(
+        list,
+        "polygon",
+        Polygon::with_holes(&square, &[hole]).unwrap(),
+    );
+    add(list, "sphere", sphere());
+    add(
+        list,
+        "cuboid",
+        Cuboid::new([2.0, 1.0, 0.5], [0.0; 3]).unwrap(),
+    );
+    add(list, "cylinder", Cylinder::new(1.0, 1.5, [0.0; 3]).unwrap());
+    add(list, "cone", Cone::new(1.0, 1.5, [0.0; 3]).unwrap());
+    add(list, "capsule", Capsule::new(0.6, 1.0, [0.0; 3]).unwrap());
+    add(
+        list,
+        "ellipsoid",
+        Ellipsoid::new([1.3, 0.8, 0.4], [0.0; 3]).unwrap(),
+    );
+    add(list, "torus", Torus::new(1.0, 0.4, [0.0; 3]).unwrap());
+    add(list, "tetrahedron", Tetrahedron::new(corners).unwrap());
+    add(
+        list,
+        "triangle3d",
+        Triangle3D::new([corners[1], corners[2], corners[3]]).unwrap(),
+    );
+    add(list, "hull", Mesh::convex_hull(&corners).unwrap());
+    add(list, "mesh", Mesh::new(&points, &faces).unwrap());
+    std::mem::take(list)
+}
+
+#[test]
+fn even_points_do_not_depend_on_threads_or_on_the_request() {
+    for (name, sample) in even_samples() {
+        let run = |threads| {
+            let pool = rayon::ThreadPoolBuilder::new().num_threads(threads);
+            pool.build().unwrap().install(|| sample(50_000, 7))
+        };
+        let long = run(1);
+        assert_eq!(long, run(3), "{name}");
+        for n in [0, 1, 16_384, 16_385, 40_000] {
+            assert_eq!(sample(n, 7), long[..n], "{name}");
+        }
+        assert_ne!(sample(10, 8), long[..10], "{name}");
+    }
+}
+
+/// The spread of the means over many seeds, for the function x.
+fn spread(means: &[f64]) -> f64 {
+    let middle = means.iter().sum::<f64>() / means.len() as f64;
+    let squares = means.iter().map(|m| (m - middle).powi(2));
+    (squares.sum::<f64>() / means.len() as f64).sqrt()
+}
+
+/// Random points would give an error of about size / √n. Here it must be much
+/// smaller for each shape, and shrink faster.
+#[test]
+fn even_points_give_much_better_means() {
+    for (name, sample) in even_samples() {
+        let error = |n: usize| {
+            let mean = |seed| sample(n, seed).iter().map(|p| p[0].exp()).sum::<f64>() / n as f64;
+            spread(&(0..32).map(mean).collect::<Vec<_>>())
+        };
+        let values: Vec<_> = sample(4096, 0).iter().map(|p| p[0].exp()).collect();
+        let random = |n: usize| spread(&values) / (n as f64).sqrt();
+        assert!(error(4096) < random(4096) / 7.0, "{name}");
+    }
+}

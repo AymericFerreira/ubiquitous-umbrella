@@ -1,6 +1,6 @@
-use ubiquitous_umbrella::{Cuboid, Shape};
+use ubiquitous_umbrella::Cuboid;
 
-use crate::checks::{is_uniform, unit_points, N};
+use crate::checks::{interiors, is_uniform, surfaces, unit_points, N};
 
 pub const SIZE: [f64; 3] = [5.0, 0.8, 2.0];
 pub const CENTER: [f64; 3] = [3.0, -7.0, 11.0];
@@ -36,14 +36,16 @@ pub fn unroll(p: &[f64; 3]) -> [f64; 2] {
 
 #[test]
 fn interior() {
-    let points = cuboid().sample_interior(N, 1);
-    assert!(is_uniform(&points.iter().map(unit).collect::<Vec<_>>()));
+    for points in interiors(&cuboid(), N) {
+        assert!(is_uniform(&points.iter().map(unit).collect::<Vec<_>>()));
+    }
 }
 
 #[test]
 fn surface() {
-    let points = cuboid().sample_surface(N, 1);
-    assert!(is_uniform(&points.iter().map(unroll).collect::<Vec<_>>()));
+    for points in surfaces(&cuboid(), N) {
+        assert!(is_uniform(&points.iter().map(unroll).collect::<Vec<_>>()));
+    }
 }
 
 #[test]

@@ -1,8 +1,8 @@
 use std::f64::consts::{PI, TAU};
 
-use ubiquitous_umbrella::{Shape, Sphere};
+use ubiquitous_umbrella::Sphere;
 
-use crate::checks::{is_uniform, turn, unit_points, N};
+use crate::checks::{interiors, is_uniform, surfaces, turn, unit_points, N};
 
 const RADIUS: f64 = 2.5;
 const CENTER: [f64; 3] = [3.0, -7.0, 11.0];
@@ -28,16 +28,18 @@ fn without_radius(units: Vec<[f64; 3]>) -> Vec<[f64; 2]> {
 
 #[test]
 fn interior() {
-    let points = Sphere::new(RADIUS, CENTER).unwrap().sample_interior(N, 1);
-    assert!(is_uniform(&ball_units(&points, RADIUS, CENTER)));
+    for points in interiors(&Sphere::new(RADIUS, CENTER).unwrap(), N) {
+        assert!(is_uniform(&ball_units(&points, RADIUS, CENTER)));
+    }
 }
 
 #[test]
 fn surface() {
-    let points = Sphere::new(RADIUS, CENTER).unwrap().sample_surface(N, 1);
-    let units = ball_units(&points, RADIUS, CENTER);
-    assert!(units.iter().all(|u| (u[0] - 1.0).abs() < 1e-12));
-    assert!(is_uniform(&without_radius(units)));
+    for points in surfaces(&Sphere::new(RADIUS, CENTER).unwrap(), N) {
+        let units = ball_units(&points, RADIUS, CENTER);
+        assert!(units.iter().all(|u| (u[0] - 1.0).abs() < 1e-12));
+        assert!(is_uniform(&without_radius(units)));
+    }
 }
 
 #[test]

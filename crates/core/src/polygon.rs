@@ -1,7 +1,10 @@
 use std::{cmp::Ordering, collections::VecDeque};
 
 use crate::{
-    flat::{edge_point, extent, pick, scale, surrounds, to_limits, triangle_point, turn, THINNEST},
+    even::{self, Part},
+    flat::{
+        edge_point, extent, mix, pick, scale, surrounds, to_limits, triangle_point, turn, THINNEST,
+    },
     shape::check_vertices,
     Shape, ShapeError, Uniform,
 };
@@ -132,6 +135,21 @@ impl Shape<2> for Polygon {
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 2] {
         edge_point(self.edges[pick(&self.edge_limits, random)], random)
+    }
+
+    fn fill_interior_even(&self, out: &mut [[f64; 2]], seed: u64) {
+        even::fill(out, seed, Part::Interior, |[u, v, _]| {
+            let (triangle, rest) = even::pick(&self.triangle_limits, u);
+            even::triangle_point(self.triangles[triangle], [rest, v])
+        });
+    }
+
+    fn fill_surface_even(&self, out: &mut [[f64; 2]], seed: u64) {
+        even::fill(out, seed, Part::Surface, |[u, _, _]| {
+            let (edge, t) = even::pick(&self.edge_limits, u);
+            let [from, to] = self.edges[edge];
+            mix(from, [to], [t])
+        });
     }
 }
 

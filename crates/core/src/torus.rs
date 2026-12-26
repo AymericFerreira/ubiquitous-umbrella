@@ -1,4 +1,7 @@
+use std::f64::consts::TAU;
+
 use crate::{
+    even::{self, Part},
     math::sin_cos_turn,
     shape::{check_center, check_radius},
     Shape, ShapeError, Uniform,
@@ -73,6 +76,33 @@ impl Torus {
             self.center[2] + up,
         ]
     }
+
+    /// Places an even point of the tube, without the mirror of [`Self::at`].
+    ///
+    /// The angle x around the tube needs a density of 1 + k cos x, with
+    /// k = r / major_radius. So the share up to x is (x + k sin x) / 2π. This
+    /// is Kepler's equation for the orbit of a planet. It has no direct
+    /// formula, so it is solved step by step.
+    #[inline]
+    fn at_angle(&self, r: f64, share: f64, turn: f64) -> [f64; 3] {
+        let k = r / self.major_radius;
+        // The shape is the same above and below, so look at one half. Angles
+        // are parts of a full turn.
+        let half = share.min(1.0 - share);
+        let x = even::solve(0.0, 0.5, half / (1.0 + k), |x| {
+            let (sin, cos) = sin_cos_turn(x);
+            (x + k * sin / TAU - half, 1.0 + k * cos)
+        });
+        let (sin, cos) = sin_cos_turn(x);
+        let ring = self.major_radius + r * cos;
+        let up = (r * sin).copysign(0.5 - share);
+        let (sin, cos) = sin_cos_turn(turn);
+        [
+            self.center[0] + ring * cos,
+            self.center[1] + ring * sin,
+            self.center[2] + up,
+        ]
+    }
 }
 
 impl Shape<3> for Torus {
@@ -86,5 +116,17 @@ impl Shape<3> for Torus {
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 3] {
         self.at(self.minor_radius, random)
+    }
+
+    fn fill_interior_even(&self, out: &mut [[f64; 3]], seed: u64) {
+        even::fill(out, seed, Part::Interior, |[u, v, w]| {
+            self.at_angle(self.minor_radius * u.sqrt(), v, w)
+        });
+    }
+
+    fn fill_surface_even(&self, out: &mut [[f64; 3]], seed: u64) {
+        even::fill(out, seed, Part::Surface, |[u, v, _]| {
+            self.at_angle(self.minor_radius, u, v)
+        });
     }
 }

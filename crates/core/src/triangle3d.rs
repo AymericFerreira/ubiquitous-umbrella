@@ -1,5 +1,8 @@
 use crate::{
-    flat::{edge_point, extent, pick, scale, to_limits, triangle_area, triangle_point, THINNEST},
+    even::{self, Part},
+    flat::{
+        edge_point, extent, mix, pick, scale, to_limits, triangle_area, triangle_point, THINNEST,
+    },
     shape::check_vertices,
     Shape, ShapeError, Uniform,
 };
@@ -60,5 +63,18 @@ impl Shape<3> for Triangle3D {
     fn surface_point(&self, random: &mut Uniform) -> [f64; 3] {
         let edge = pick(&self.edge_limits, random);
         edge_point([self.vertices[edge], self.vertices[(edge + 1) % 3]], random)
+    }
+
+    fn fill_interior_even(&self, out: &mut [[f64; 3]], seed: u64) {
+        even::fill(out, seed, Part::Interior, |[u, v, _]| {
+            even::triangle_point(self.vertices, [u, v])
+        });
+    }
+
+    fn fill_surface_even(&self, out: &mut [[f64; 3]], seed: u64) {
+        even::fill(out, seed, Part::Surface, |[u, _, _]| {
+            let (edge, t) = even::pick(&self.edge_limits, u);
+            mix(self.vertices[edge], [self.vertices[(edge + 1) % 3]], [t])
+        });
     }
 }

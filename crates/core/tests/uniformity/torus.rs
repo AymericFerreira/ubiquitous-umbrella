@@ -1,8 +1,8 @@
 use std::f64::consts::{PI, TAU};
 
-use ubiquitous_umbrella::{Shape, Torus};
+use ubiquitous_umbrella::Torus;
 
-use crate::checks::{is_uniform, turn, unit_points, N};
+use crate::checks::{interiors, is_uniform, surfaces, turn, unit_points, N};
 
 const MAJOR: f64 = 2.5;
 const MINOR: f64 = 1.5;
@@ -28,14 +28,15 @@ fn unit(p: &[f64; 3], major: f64, minor: f64) -> [f64; 3] {
 
 fn check(major: f64, minor: f64) {
     let torus = Torus::new(major, minor, CENTER).unwrap();
-    let interior = torus.sample_interior(N, 1);
-    let units: Vec<_> = interior.iter().map(|p| unit(p, major, minor)).collect();
-    assert!(is_uniform(&units));
-
-    let surface = torus.sample_surface(N, 1);
-    let units: Vec<_> = surface.iter().map(|p| unit(p, major, minor)).collect();
-    assert!(units.iter().all(|u| (u[0] - 1.0).abs() < 1e-12));
-    assert!(is_uniform(&without_radius(units)));
+    for interior in interiors(&torus, N) {
+        let units: Vec<_> = interior.iter().map(|p| unit(p, major, minor)).collect();
+        assert!(is_uniform(&units));
+    }
+    for surface in surfaces(&torus, N) {
+        let units: Vec<_> = surface.iter().map(|p| unit(p, major, minor)).collect();
+        assert!(units.iter().all(|u| (u[0] - 1.0).abs() < 1e-12));
+        assert!(is_uniform(&without_radius(units)));
+    }
 }
 
 fn without_radius(units: Vec<[f64; 3]>) -> Vec<[f64; 2]> {

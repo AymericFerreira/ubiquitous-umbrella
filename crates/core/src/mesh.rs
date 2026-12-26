@@ -1,9 +1,10 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::{
+    even::{self, Part},
     flat::{
-        cross, dot, extent, minus, pick, scale, snap, tetrahedron_point, to_limits, triangle_area,
-        triangle_point, THINNEST,
+        cross, dot, extent, minus, mix, pick, scale, snap, tetrahedron_point, to_limits,
+        triangle_area, triangle_point, THINNEST,
     },
     hull::{convex_hull, height},
     polygon::{touches_itself, triangulate},
@@ -198,6 +199,16 @@ impl Mesh {
         })
     }
 
+    /// Puts the triangles in an order where neighbours are close in space.
+    /// `limits` are the shares of the triangles in the usual order.
+    fn along_curve(&self, limits: &[f64]) -> (Vec<[[f64; 3]; 3]>, Vec<f64>) {
+        let center = |[a, b, c]: &[[f64; 3]; 3]| mix(*a, [*b, *c], [1.0 / 3.0; 2]);
+        let centers: Vec<_> = self.triangles.iter().map(center).collect();
+        let (order, limits) = even::along_curve(&centers, limits);
+        let triangles = order.iter().map(|i| self.triangles[*i]).collect();
+        (triangles, limits)
+    }
+
     /// The vertices, in the order that was given. For a convex hull, only
     /// those on the hull.
     pub fn vertices(&self) -> &[[f64; 3]] {
@@ -239,6 +250,34 @@ impl Shape<3> for Mesh {
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 3] {
         triangle_point(self.triangles[pick(&self.triangle_limits, random)], random)
+    }
+
+    fn fill_interior_even(&self, out: &mut [[f64; 3]], seed: u64) {
+        match &self.interior {
+            Ok(Interior::Convex(top, limits)) => {
+                let (triangles, limits) = self.along_curve(limits);
+                even::fill(out, seed, Part::Interior, |[u, v, w]| {
+                    let (part, rest) = even::pick(&limits, u);
+                    let [a, b, c] = triangles[part];
+                    even::tetrahedron_point([*top, a, b, c], [v, w, rest])
+                });
+            }
+            Ok(Interior::Boxes(solid, power)) => {
+                let candidate = solid.even_candidates();
+                even::fill_some(out, seed, Part::Interior, |unit| {
+                    candidate(unit).map(|p| p.map(|v| v * power))
+                });
+            }
+            Err(error) => panic!("{error}"),
+        }
+    }
+
+    fn fill_surface_even(&self, out: &mut [[f64; 3]], seed: u64) {
+        let (triangles, limits) = self.along_curve(&self.triangle_limits);
+        even::fill(out, seed, Part::Surface, |[u, v, _]| {
+            let (part, rest) = even::pick(&limits, u);
+            even::triangle_point(triangles[part], [rest, v])
+        });
     }
 }
 

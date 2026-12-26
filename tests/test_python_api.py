@@ -73,6 +73,19 @@ def test_array_format(shape, low, high, n):
 
 
 @all_shapes
+def test_even_points(shape, low, high):
+    for sample in (shape.sample_interior, shape.sample_surface):
+        points = sample(1 << 16, seed=1, even=True)
+        np.testing.assert_allclose(points.min(axis=0), low, atol=0.05)
+        np.testing.assert_allclose(points.max(axis=0), high, atol=0.05)
+        np.testing.assert_array_equal(points[:10], sample(10, seed=1, even=True))
+        assert not np.array_equal(points, sample(1 << 16, seed=1))
+        # The mean must be much closer to the center than with random points.
+        error = sample(1 << 12, seed=2, even=True).mean(axis=0) - points.mean(axis=0)
+        assert (np.abs(error) < 0.2 * points.std(axis=0) / 64).all()
+
+
+@all_shapes
 def test_seed(shape, low, high):
     for sample in (shape.sample_interior, shape.sample_surface):
         np.testing.assert_array_equal(sample(10, seed=1), sample(10, seed=1))

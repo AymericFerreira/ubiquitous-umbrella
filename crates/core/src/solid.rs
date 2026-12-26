@@ -22,6 +22,7 @@
 use std::{cmp::Ordering, collections::BinaryHeap};
 
 use crate::{
+    even,
     flat::{cross, dot, minus, pick, snap, surrounds, to_limits, turn},
     hull::height,
     ShapeError, Uniform,
@@ -149,12 +150,31 @@ impl Solid {
     #[inline]
     pub(crate) fn candidate(&self, random: &mut Uniform) -> Option<[f64; 3]> {
         let slab = &self.slabs[pick(&self.slab_limits, random)];
-        let p = [0, 1, 2].map(|i| slab.low[i] + slab.size[i] * random.unit());
+        self.place(slab, [random.unit(), random.unit(), random.unit()])
+    }
+
+    /// Places a point of the unit cube in a slab, and keeps it if it is inside
+    /// the solid.
+    #[inline]
+    fn place(&self, slab: &Slab, unit: [f64; 3]) -> Option<[f64; 3]> {
+        let p = [0, 1, 2].map(|i| slab.low[i] + slab.size[i] * unit[i]);
         self.is_inside(slab, p).then(|| {
             let p = self.frame.back(p);
             // Rounding must not move a point out of the box around the mesh.
             [0, 1, 2].map(|i| p[i].clamp(self.low[i], self.high[i]))
         })
+    }
+
+    /// Returns a function that turns a point of the unit cube into a point in
+    /// the boxes, and keeps it if it is inside. It is for even points.
+    pub(crate) fn even_candidates(&self) -> impl Fn([f64; 3]) -> Option<[f64; 3]> + Sync + '_ {
+        let middle = |s: &Slab| [0, 1, 2].map(|i| s.low[i] + s.size[i] / 2.0);
+        let middles: Vec<_> = self.slabs.iter().map(middle).collect();
+        let (order, limits) = even::along_curve(&middles, &self.slab_limits);
+        move |[u, v, w]| {
+            let (part, rest) = even::pick(&limits, u);
+            self.place(&self.slabs[order[part]], [v, w, rest])
+        }
     }
 
     /// Counts the triangles between the bottom of the slab and the point. Each

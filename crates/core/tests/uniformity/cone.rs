@@ -1,8 +1,8 @@
 use std::f64::consts::TAU;
 
-use ubiquitous_umbrella::{Cone, Shape};
+use ubiquitous_umbrella::Cone;
 
-use crate::checks::{is_uniform, turn, unit_points, N};
+use crate::checks::{interiors, is_uniform, surfaces, turn, unit_points, N};
 
 const RADIUS: f64 = 2.5;
 const HEIGHT: f64 = 1.5;
@@ -54,14 +54,16 @@ fn point(r: f64, angle: f64, level: f64) -> [f64; 3] {
 
 #[test]
 fn interior() {
-    let points = cone().sample_interior(N, 1);
-    assert!(is_uniform(&points.iter().map(unit).collect::<Vec<_>>()));
+    for points in interiors(&cone(), N) {
+        assert!(is_uniform(&points.iter().map(unit).collect::<Vec<_>>()));
+    }
 }
 
 #[test]
 fn surface() {
-    let points = cone().sample_surface(N, 1);
-    assert!(is_uniform(&points.iter().map(unroll).collect::<Vec<_>>()));
+    for points in surfaces(&cone(), N) {
+        assert!(is_uniform(&points.iter().map(unroll).collect::<Vec<_>>()));
+    }
 }
 
 #[test]

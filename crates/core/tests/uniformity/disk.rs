@@ -1,8 +1,8 @@
 use std::f64::consts::TAU;
 
-use ubiquitous_umbrella::{Disk, Shape};
+use ubiquitous_umbrella::Disk;
 
-use crate::checks::{is_uniform, turn, unit_points, N};
+use crate::checks::{interiors, is_uniform, surfaces, turn, unit_points, N};
 
 const RADIUS: f64 = 2.5;
 const CENTER: [f64; 2] = [3.0, -7.0];
@@ -20,18 +20,20 @@ fn disk_units(points: &[[f64; 2]], radius: f64, center: [f64; 2]) -> Vec<[f64; 2
 
 #[test]
 fn interior() {
-    let points = Disk::new(RADIUS, CENTER).unwrap().sample_interior(N, 1);
-    assert!(is_uniform(&disk_units(&points, RADIUS, CENTER)));
+    for points in interiors(&Disk::new(RADIUS, CENTER).unwrap(), N) {
+        assert!(is_uniform(&disk_units(&points, RADIUS, CENTER)));
+    }
 }
 
 #[test]
 fn surface() {
-    let points = Disk::new(RADIUS, CENTER).unwrap().sample_surface(N, 1);
-    let units = disk_units(&points, RADIUS, CENTER);
-    assert!(units.iter().all(|u| (u[0] - 1.0).abs() < 1e-12));
-    assert!(is_uniform(
-        &units.iter().map(|u| [u[1]]).collect::<Vec<_>>()
-    ));
+    for points in surfaces(&Disk::new(RADIUS, CENTER).unwrap(), N) {
+        let units = disk_units(&points, RADIUS, CENTER);
+        assert!(units.iter().all(|u| (u[0] - 1.0).abs() < 1e-12));
+        assert!(is_uniform(
+            &units.iter().map(|u| [u[1]]).collect::<Vec<_>>()
+        ));
+    }
 }
 
 #[test]

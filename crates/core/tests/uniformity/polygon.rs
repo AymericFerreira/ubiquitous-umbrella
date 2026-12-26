@@ -1,6 +1,6 @@
 use ubiquitous_umbrella::{Polygon, Shape};
 
-use crate::checks::{is_uniform, unit_points, N};
+use crate::checks::{interiors, is_uniform, surfaces, unit_points, N};
 
 /// Two of the vertices point into the polygon.
 const VERTICES: [[f64; 2]; 6] = [
@@ -115,12 +115,14 @@ fn unroll(p: &[f64; 2], rings: &[Vec<[f64; 2]>]) -> [f64; 1] {
 
 fn check(rings: &[Vec<[f64; 2]>]) {
     let polygon = Polygon::with_holes(&rings[0], &rings[1..]).unwrap();
-    let interior = polygon.sample_interior(N, 1);
-    let units: Vec<_> = interior.iter().map(|p| unit(p, rings)).collect();
-    assert!(is_uniform(&units));
-    let surface = polygon.sample_surface(N, 1);
-    let units: Vec<_> = surface.iter().map(|p| unroll(p, rings)).collect();
-    assert!(is_uniform(&units));
+    for interior in interiors(&polygon, N) {
+        let units: Vec<_> = interior.iter().map(|p| unit(p, rings)).collect();
+        assert!(is_uniform(&units));
+    }
+    for surface in surfaces(&polygon, N) {
+        let units: Vec<_> = surface.iter().map(|p| unroll(p, rings)).collect();
+        assert!(is_uniform(&units));
+    }
 }
 
 #[test]

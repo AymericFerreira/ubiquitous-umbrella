@@ -15,6 +15,8 @@ mod cuboid;
 mod cylinder;
 mod disk;
 mod ellipsoid;
+mod elliptic;
+mod even;
 mod flat;
 mod hull;
 mod math;

@@ -2,7 +2,7 @@ use std::f64::consts::{PI, TAU};
 
 use ubiquitous_umbrella::{Ellipsoid, Shape};
 
-use crate::checks::{is_uniform, turn, unit_points, N};
+use crate::checks::{interiors, is_uniform, surfaces, turn, unit_points, N};
 
 const RADII: [f64; 3] = [5.0, 0.8, 2.0];
 const CENTER: [f64; 3] = [3.0, -7.0, 11.0];
@@ -104,14 +104,16 @@ fn share(sums: &[f64], position: f64) -> f64 {
 
 fn surface_is_uniform(radii: [f64; 3]) -> bool {
     let map = Map::new(radii);
-    let points = Ellipsoid::new(radii, CENTER).unwrap().sample_surface(N, 1);
-    is_uniform(&points.iter().map(|p| map.unroll(p)).collect::<Vec<_>>())
+    surfaces(&Ellipsoid::new(radii, CENTER).unwrap(), N)
+        .iter()
+        .all(|points| is_uniform(&points.iter().map(|p| map.unroll(p)).collect::<Vec<_>>()))
 }
 
 #[test]
 fn interior() {
-    let points = Ellipsoid::new(RADII, CENTER).unwrap().sample_interior(N, 1);
-    assert!(is_uniform(&points.iter().map(unit).collect::<Vec<_>>()));
+    for points in interiors(&Ellipsoid::new(RADII, CENTER).unwrap(), N) {
+        assert!(is_uniform(&points.iter().map(unit).collect::<Vec<_>>()));
+    }
 }
 
 #[test]
@@ -147,17 +149,24 @@ fn surface_is_uniform_with_many_points() {
         let s = (1.0 + k * z * z).sqrt();
         z * s + (k.sqrt() * z).asinh() / k.sqrt()
     };
+    let largest_gap = |points: Vec<[f64; 3]>| {
+        let n = points.len() as f64;
+        let mut heights: Vec<_> = points
+            .iter()
+            .map(|p| area(p[2]) / area(high) / 2.0 + 0.5)
+            .collect();
+        heights.sort_by(f64::total_cmp);
+        heights.iter().enumerate().fold(0.0f64, |gap, (i, v)| {
+            gap.max((v - (i as f64 + 0.5) / n).abs())
+        })
+    };
     let n = 20_000_000;
-    let mut heights: Vec<_> = ellipsoid
-        .sample_surface(n, 3)
-        .iter()
-        .map(|p| area(p[2]) / area(high) / 2.0 + 0.5)
-        .collect();
-    heights.sort_by(f64::total_cmp);
-    let gap = heights.iter().enumerate().fold(0.0f64, |gap, (i, v)| {
-        gap.max((v - (i as f64 + 0.5) / n as f64).abs())
-    });
+    let gap = largest_gap(ellipsoid.sample_surface(n, 3));
     assert!(gap * (n as f64).sqrt() < 1.95, "{gap}");
+    // Even points have one height in each of the n equal parts.
+    let n = 1 << 20;
+    let gap = largest_gap(ellipsoid.sample_surface_even(n, 3));
+    assert!(gap < 0.51 / n as f64, "{gap}");
 }
 
 /// The known area of a sphere and of a very flat ellipsoid.

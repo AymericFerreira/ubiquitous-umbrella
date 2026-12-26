@@ -1,8 +1,8 @@
 use std::f64::consts::{PI, TAU};
 
-use ubiquitous_umbrella::{Capsule, Shape};
+use ubiquitous_umbrella::Capsule;
 
-use crate::checks::{is_uniform, turn, unit_points, N};
+use crate::checks::{interiors, is_uniform, surfaces, turn, unit_points, N};
 
 const RADIUS: f64 = 1.5;
 const HEIGHT: f64 = 2.5;
@@ -81,14 +81,16 @@ fn point(in_cylinder: bool, r: f64, angle: f64, level: f64) -> [f64; 3] {
 
 #[test]
 fn interior() {
-    let points = capsule().sample_interior(N, 1);
-    assert!(is_uniform(&points.iter().map(unit).collect::<Vec<_>>()));
+    for points in interiors(&capsule(), N) {
+        assert!(is_uniform(&points.iter().map(unit).collect::<Vec<_>>()));
+    }
 }
 
 #[test]
 fn surface() {
-    let points = capsule().sample_surface(N, 1);
-    assert!(is_uniform(&points.iter().map(unroll).collect::<Vec<_>>()));
+    for points in surfaces(&capsule(), N) {
+        assert!(is_uniform(&points.iter().map(unroll).collect::<Vec<_>>()));
+    }
 }
 
 #[test]

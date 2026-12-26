@@ -1,6 +1,6 @@
-use ubiquitous_umbrella::{Shape, Triangle};
+use ubiquitous_umbrella::Triangle;
 
-use crate::checks::{is_uniform, unit_points, N};
+use crate::checks::{interiors, is_uniform, surfaces, unit_points, N};
 
 const VERTICES: [[f64; 2]; 3] = [[3.0, -7.0], [8.0, -6.0], [4.0, -4.5]];
 
@@ -43,19 +43,21 @@ fn unroll(p: &[f64; 2]) -> [f64; 1] {
 
 #[test]
 fn interior() {
-    let points = triangle().sample_interior(N, 1);
-    let units: Vec<_> = points.iter().map(unit).collect();
-    assert!(units
-        .iter()
-        .flatten()
-        .all(|v| (-1e-9..1.0 + 1e-9).contains(v)));
-    assert!(is_uniform(&units));
+    for points in interiors(&triangle(), N) {
+        let units: Vec<_> = points.iter().map(unit).collect();
+        assert!(units
+            .iter()
+            .flatten()
+            .all(|v| (-1e-9..1.0 + 1e-9).contains(v)));
+        assert!(is_uniform(&units));
+    }
 }
 
 #[test]
 fn surface() {
-    let points = triangle().sample_surface(N, 1);
-    assert!(is_uniform(&points.iter().map(unroll).collect::<Vec<_>>()));
+    for points in surfaces(&triangle(), N) {
+        assert!(is_uniform(&points.iter().map(unroll).collect::<Vec<_>>()));
+    }
 }
 
 #[test]

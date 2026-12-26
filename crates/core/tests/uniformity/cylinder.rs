@@ -1,8 +1,8 @@
 use std::f64::consts::TAU;
 
-use ubiquitous_umbrella::{Cylinder, Shape};
+use ubiquitous_umbrella::Cylinder;
 
-use crate::checks::{is_uniform, turn, unit_points, N};
+use crate::checks::{interiors, is_uniform, surfaces, turn, unit_points, N};
 
 const RADIUS: f64 = 2.5;
 const HEIGHT: f64 = 1.5;
@@ -41,14 +41,16 @@ fn unroll(p: &[f64; 3]) -> [f64; 2] {
 
 #[test]
 fn interior() {
-    let points = cylinder().sample_interior(N, 1);
-    assert!(is_uniform(&points.iter().map(unit).collect::<Vec<_>>()));
+    for points in interiors(&cylinder(), N) {
+        assert!(is_uniform(&points.iter().map(unit).collect::<Vec<_>>()));
+    }
 }
 
 #[test]
 fn surface() {
-    let points = cylinder().sample_surface(N, 1);
-    assert!(is_uniform(&points.iter().map(unroll).collect::<Vec<_>>()));
+    for points in surfaces(&cylinder(), N) {
+        assert!(is_uniform(&points.iter().map(unroll).collect::<Vec<_>>()));
+    }
 }
 
 #[test]

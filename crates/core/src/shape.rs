@@ -51,6 +51,24 @@ pub trait Shape<const D: usize>: Sync {
         });
     }
 
+    /// Fills `out` with points that are spread more evenly than random points.
+    ///
+    /// Each point alone is uniform, but the points are not independent: they
+    /// avoid groups and gaps. The mean of a smooth function over them is much
+    /// closer to the exact one. Use a power of 2 for the number of points, or
+    /// at least a large multiple of one.
+    ///
+    /// Other seeds give independent sets. So the spread of the means of some
+    /// seeds tells how large the error is.
+    ///
+    /// # Panics
+    ///
+    /// Panics if [`Shape::check_interior`] gives an error.
+    fn fill_interior_even(&self, out: &mut [[f64; D]], seed: u64);
+
+    /// Like [`Shape::fill_interior_even`], on the boundary of the shape.
+    fn fill_surface_even(&self, out: &mut [[f64; D]], seed: u64);
+
     /// Same points as [`Shape::fill_interior`], stored column by column: first
     /// all the x, then all the y, and so on. R and MATLAB store tables this way.
     ///
@@ -83,6 +101,21 @@ pub trait Shape<const D: usize>: Sync {
     fn sample_surface(&self, n: usize, seed: u64) -> Vec<[f64; D]> {
         let mut out = vec![[0.0; D]; n];
         self.fill_surface(&mut out, seed);
+        out
+    }
+
+    /// Returns `n` even points inside the shape. See
+    /// [`Shape::fill_interior_even`].
+    fn sample_interior_even(&self, n: usize, seed: u64) -> Vec<[f64; D]> {
+        let mut out = vec![[0.0; D]; n];
+        self.fill_interior_even(&mut out, seed);
+        out
+    }
+
+    /// Returns `n` even points on the boundary of the shape.
+    fn sample_surface_even(&self, n: usize, seed: u64) -> Vec<[f64; D]> {
+        let mut out = vec![[0.0; D]; n];
+        self.fill_surface_even(&mut out, seed);
         out
     }
 }

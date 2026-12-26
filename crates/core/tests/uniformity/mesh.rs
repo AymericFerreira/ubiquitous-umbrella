@@ -3,7 +3,7 @@ use std::f64::consts::TAU;
 use ubiquitous_umbrella::{Mesh, Shape, Sphere};
 
 use crate::{
-    checks::{is_uniform, unit_points, N},
+    checks::{interiors, is_uniform, surfaces, unit_points, N},
     cuboid, tetrahedron,
 };
 
@@ -227,15 +227,17 @@ fn check(mesh: (Points, Faces), boxes: Boxes) {
     for (points, is_turned) in [(points, false), (turned, true)] {
         let back = |p: [f64; 3]| if is_turned { turn_back(p) } else { p };
         let mesh = Mesh::new(&points, &faces).unwrap();
-        let interior = mesh.sample_interior(N, 1);
-        let units: Vec<_> = interior.iter().map(|p| unit(&back(*p), boxes)).collect();
-        assert!(is_uniform(&units));
-        let surface = mesh.sample_surface(N, 1);
-        let units: Vec<_> = surface
-            .iter()
-            .map(|p| unroll(&back(*p), &rectangles))
-            .collect();
-        assert!(is_uniform(&units));
+        for interior in interiors(&mesh, N) {
+            let units: Vec<_> = interior.iter().map(|p| unit(&back(*p), boxes)).collect();
+            assert!(is_uniform(&units));
+        }
+        for surface in surfaces(&mesh, N) {
+            let units: Vec<_> = surface
+                .iter()
+                .map(|p| unroll(&back(*p), &rectangles))
+                .collect();
+            assert!(is_uniform(&units));
+        }
     }
 }
 
@@ -269,14 +271,16 @@ fn a_cuboid_mesh_is_like_a_cuboid() {
         Mesh::new(&points, &faces).unwrap(),
         Mesh::convex_hull(&points).unwrap(),
     ] {
-        let interior = mesh.sample_interior(N, 1);
-        assert!(is_uniform(
-            &interior.iter().map(cuboid::unit).collect::<Vec<_>>()
-        ));
-        let surface = mesh.sample_surface(N, 1);
-        assert!(is_uniform(
-            &surface.iter().map(cuboid::unroll).collect::<Vec<_>>()
-        ));
+        for interior in interiors(&mesh, N) {
+            assert!(is_uniform(
+                &interior.iter().map(cuboid::unit).collect::<Vec<_>>()
+            ));
+        }
+        for surface in surfaces(&mesh, N) {
+            assert!(is_uniform(
+                &surface.iter().map(cuboid::unroll).collect::<Vec<_>>()
+            ));
+        }
     }
 }
 
@@ -288,14 +292,16 @@ fn a_tetrahedron_mesh_is_like_a_tetrahedron() {
         Mesh::new(&tetrahedron::VERTICES, &faces).unwrap(),
         Mesh::convex_hull(&tetrahedron::VERTICES).unwrap(),
     ] {
-        let interior = mesh.sample_interior(N, 1);
-        assert!(is_uniform(
-            &interior.iter().map(tetrahedron::unit).collect::<Vec<_>>()
-        ));
-        let surface = mesh.sample_surface(N, 1);
-        assert!(is_uniform(
-            &surface.iter().map(tetrahedron::unroll).collect::<Vec<_>>()
-        ));
+        for interior in interiors(&mesh, N) {
+            assert!(is_uniform(
+                &interior.iter().map(tetrahedron::unit).collect::<Vec<_>>()
+            ));
+        }
+        for surface in surfaces(&mesh, N) {
+            assert!(is_uniform(
+                &surface.iter().map(tetrahedron::unroll).collect::<Vec<_>>()
+            ));
+        }
     }
 }
 
@@ -308,9 +314,10 @@ fn a_hull_ignores_points_that_are_not_corners() {
         points.push([place[0] * 2.0, place[1], place[2] * 1e-4]);
     }
     points.rotate_left(20);
-    let interior = Mesh::convex_hull(&points).unwrap().sample_interior(N, 1);
-    let units: Vec<_> = interior.iter().map(|p| unit(p, PLATE)).collect();
-    assert!(is_uniform(&units));
+    for interior in interiors(&Mesh::convex_hull(&points).unwrap(), N) {
+        let units: Vec<_> = interior.iter().map(|p| unit(p, PLATE)).collect();
+        assert!(is_uniform(&units));
+    }
 }
 
 /// A tube bent into a ring, with 2 triangles for each of its `n * m` parts.
@@ -396,8 +403,9 @@ fn fine_torus() {
     let volume = moments(mesh.triangles()).0;
     let round = TAU / 2.0 * 0.8 * 0.8 * TAU * 2.0;
     assert!((volume / round - 1.0).abs() < 0.01, "{volume}, {round}");
-    let interior = mesh.sample_interior(1_000_000, 1);
-    assert!(has_right_moments(&interior, &mesh, IN_TORUS));
+    for interior in interiors(&mesh, 1_000_000) {
+        assert!(has_right_moments(&interior, &mesh, IN_TORUS));
+    }
 }
 
 #[test]
@@ -413,8 +421,9 @@ fn hull_of_thousands_of_points_on_a_sphere() {
     let round = 2.0 / 3.0 * TAU;
     assert!((volume / round - 1.0).abs() < 0.01, "{volume}, {round}");
     let inner = [[0.2, -0.5, -0.3], [0.9, 0.3, 0.5]];
-    let interior = mesh.sample_interior(1_000_000, 1);
-    assert!(has_right_moments(&interior, &mesh, inner));
+    for interior in interiors(&mesh, 1_000_000) {
+        assert!(has_right_moments(&interior, &mesh, inner));
+    }
 
     // The same solid, without the fast way for convex solids.
     let corners = mesh.triangles().as_flattened();
@@ -423,8 +432,9 @@ fn hull_of_thousands_of_points_on_a_sphere() {
         .map(|i| [i, i + 1, i + 2])
         .collect();
     let slow = Mesh::new(corners, &faces).unwrap();
-    let interior = slow.sample_interior(1_000_000, 1);
-    assert!(has_right_moments(&interior, &mesh, inner));
+    for interior in interiors(&slow, 1_000_000) {
+        assert!(has_right_moments(&interior, &mesh, inner));
+    }
 }
 
 /// The documented rule: the space that two parts share is outside.

@@ -95,26 +95,42 @@ macro_rules! shape_class {
             $($constructor)*
 
             /// Return n uniform points inside the shape, one per row.
-            #[pyo3(signature = (n, seed=None))]
+            ///
+            /// With even=True, the points avoid the groups and gaps of random
+            /// points. The mean of a smooth function over them is much closer
+            /// to the exact one. Use a power of 2 for n, and all the points.
+            #[pyo3(signature = (n, seed=None, *, even=false))]
             fn sample_interior<'py>(
                 &self,
                 py: Python<'py>,
                 n: usize,
                 seed: Option<u64>,
+                even: bool,
             ) -> PyResult<Bound<'py, PyArray2<f64>>> {
                 self.0.check_interior().map_err(value_error)?;
-                sample(py, n, seed, |out, seed| self.0.fill_interior(out, seed))
+                sample(py, n, seed, |out, seed| match even {
+                    true => self.0.fill_interior_even(out, seed),
+                    false => self.0.fill_interior(out, seed),
+                })
             }
 
             /// Return n uniform points on the boundary, one per row.
-            #[pyo3(signature = (n, seed=None))]
+            ///
+            /// With even=True, the points avoid the groups and gaps of random
+            /// points. The mean of a smooth function over them is much closer
+            /// to the exact one. Use a power of 2 for n, and all the points.
+            #[pyo3(signature = (n, seed=None, *, even=false))]
             fn sample_surface<'py>(
                 &self,
                 py: Python<'py>,
                 n: usize,
                 seed: Option<u64>,
+                even: bool,
             ) -> PyResult<Bound<'py, PyArray2<f64>>> {
-                sample(py, n, seed, |out, seed| self.0.fill_surface(out, seed))
+                sample(py, n, seed, |out, seed| match even {
+                    true => self.0.fill_surface_even(out, seed),
+                    false => self.0.fill_surface(out, seed),
+                })
             }
         }
     };

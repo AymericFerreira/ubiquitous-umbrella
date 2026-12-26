@@ -31,6 +31,11 @@ impl Uniform {
         Self(rng)
     }
 
+    /// Returns 64 random bits.
+    pub(crate) fn bits(&mut self) -> u64 {
+        self.0.next_u64()
+    }
+
     /// Returns a number from 0 (included) to 1 (excluded).
     #[inline]
     pub fn unit(&mut self) -> f64 {

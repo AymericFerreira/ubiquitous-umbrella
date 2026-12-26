@@ -1,6 +1,21 @@
 use std::f64::consts::{PI, TAU};
 
+use ubiquitous_umbrella::Shape;
+
 pub const N: usize = 200_000;
+
+/// Random points and even points inside the shape. Both must pass.
+pub fn interiors<const D: usize>(shape: &impl Shape<D>, n: usize) -> [Vec<[f64; D]>; 2] {
+    [
+        shape.sample_interior(n, 1),
+        shape.sample_interior_even(n, 1),
+    ]
+}
+
+/// Random points and even points on the surface.
+pub fn surfaces<const D: usize>(shape: &impl Shape<D>, n: usize) -> [Vec<[f64; D]>; 2] {
+    [shape.sample_surface(n, 1), shape.sample_surface_even(n, 1)]
+}
 
 /// Kolmogorov-Smirnov test: the largest gap to a uniform law, times √n.
 /// A correct sampler goes over 1.95 about once in 1000 seeds.

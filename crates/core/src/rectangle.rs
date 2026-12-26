@@ -1,4 +1,5 @@
 use crate::{
+    even::{self, Part},
     shape::{check_center, check_size},
     Shape, ShapeError, Uniform,
 };
@@ -61,5 +62,21 @@ impl Shape<2> for Rectangle {
         let mut unit = [random.range(-0.5, 0.5), random.range(-0.5, 0.5)];
         unit[fixed_axis] = 0.5f64.copysign(unit[fixed_axis]);
         self.at(unit)
+    }
+
+    fn fill_interior_even(&self, out: &mut [[f64; 2]], seed: u64) {
+        even::fill(out, seed, Part::Interior, |[u, v, _]| {
+            self.at([u - 0.5, v - 0.5])
+        });
+    }
+
+    fn fill_surface_even(&self, out: &mut [[f64; 2]], seed: u64) {
+        even::fill(out, seed, Part::Surface, |[u, _, _]| {
+            // Once around the outline.
+            let limits = [self.along_x / 2.0, 0.5, 0.5 + self.along_x / 2.0, 1.0];
+            let (side, t) = even::pick(&limits, u);
+            let t = t - 0.5;
+            self.at([[t, -0.5], [0.5, t], [-t, 0.5], [-0.5, -t]][side])
+        });
     }
 }

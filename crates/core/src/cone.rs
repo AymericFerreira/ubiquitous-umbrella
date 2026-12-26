@@ -1,4 +1,5 @@
 use crate::{
+    even::{self, Part},
     math::{cube_root, sin_cos_turn},
     shape::{check_center, check_height, check_radius},
     Shape, ShapeError, Uniform,
@@ -88,5 +89,25 @@ impl Shape<3> for Cone {
         let share = random.unit().sqrt();
         let level = if on_side { 0.5 - share } else { -0.5 };
         self.at(self.radius * share, random.unit(), level)
+    }
+
+    fn fill_interior_even(&self, out: &mut [[f64; 3]], seed: u64) {
+        even::fill(out, seed, Part::Interior, |[u, v, w]| {
+            let from_tip = cube_root(u);
+            self.at(self.radius * from_tip * v.sqrt(), w, 0.5 - from_tip)
+        });
+    }
+
+    fn fill_surface_even(&self, out: &mut [[f64; 3]], seed: u64) {
+        even::fill(out, seed, Part::Surface, |[u, v, _]| {
+            // From the tip down to the rim, then to the middle of the base.
+            let (part, t) = even::pick(&[self.side, 1.0], u);
+            if part == 0 {
+                let share = t.sqrt();
+                self.at(self.radius * share, v, 0.5 - share)
+            } else {
+                self.at(self.radius * (1.0 - t).sqrt(), v, -0.5)
+            }
+        });
     }
 }

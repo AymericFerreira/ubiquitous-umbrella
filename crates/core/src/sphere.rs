@@ -1,4 +1,5 @@
 use crate::{
+    even::{self, Part},
     math::{cube_root, sin_cos_turn},
     shape::{check_center, check_radius},
     Shape, ShapeError, Uniform,
@@ -36,8 +37,14 @@ impl Sphere {
     #[inline]
     fn at_distance(&self, r: f64, random: &mut Uniform) -> [f64; 3] {
         let height = random.range(-1.0, 1.0);
+        self.at_height(r, height, random.unit())
+    }
+
+    /// `height` goes from -1 to 1, and `turn` from 0 to 1.
+    #[inline]
+    fn at_height(&self, r: f64, height: f64, turn: f64) -> [f64; 3] {
         let ring = (1.0 - height * height).sqrt();
-        let (sin, cos) = sin_cos_turn(random.unit());
+        let (sin, cos) = sin_cos_turn(turn);
         [
             self.center[0] + r * ring * cos,
             self.center[1] + r * ring * sin,
@@ -57,5 +64,17 @@ impl Shape<3> for Sphere {
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 3] {
         self.at_distance(self.radius, random)
+    }
+
+    fn fill_interior_even(&self, out: &mut [[f64; 3]], seed: u64) {
+        even::fill(out, seed, Part::Interior, |[u, v, w]| {
+            self.at_height(self.radius * cube_root(u), 2.0 * v - 1.0, w)
+        });
+    }
+
+    fn fill_surface_even(&self, out: &mut [[f64; 3]], seed: u64) {
+        even::fill(out, seed, Part::Surface, |[u, v, _]| {
+            self.at_height(self.radius, 2.0 * u - 1.0, v)
+        });
     }
 }
