@@ -64,6 +64,18 @@ The page is one file that works without internet, so you can keep it or send it.
 
 There is also a [web page](web/README.md) that shows every shape, next to a common wrong method.
 
+### Check your own function
+
+```python
+from ubiquitous_umbrella import Disk, check
+
+print(check(my_function, Disk(radius=2), "interior"))
+```
+
+`check` tells you if the points of any function are uniform.
+If they are not, it says how many points are in the wrong place, and where.
+The [uniformity](doc/Uniformity.md#check-any-function) lesson explains how it works.
+
 ### Use it in Rust
 
 The crate is not on crates.io yet.
