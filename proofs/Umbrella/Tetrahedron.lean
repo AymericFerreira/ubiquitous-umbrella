@@ -310,15 +310,6 @@ def surface (v : Fin 4 → E3) : Set E3 :=
 
 end Tetrahedron
 
-/-- An edge has no area. -/
-theorem edge_no_area {n : ℕ} (a b : EuclideanSpace ℝ (Fin n)) : μHE[2] (segment ℝ a b) = 0 := by
-  refine (Measure.euclideanHausdorffMeasure_zero_or_top one_lt_two _).resolve_right ?_
-  rw [Measure.euclideanHausdorffMeasure_def, smul_apply, ENNReal.smul_def, smul_eq_mul]
-  have : (μH[(1 : ℕ)] : Measure (EuclideanSpace ℝ (Fin n))) (segment ℝ a b) = edist a b := by
-    simp
-  rw [this]
-  exact ENNReal.mul_ne_top ENNReal.coe_ne_top (edist_ne_top _ _)
-
 /-- Two faces of a tetrahedron share only an edge. -/
 theorem faces_overlap {p q r s : E3} (h : sixVolumes p q r s ≠ 0) :
     μHE[2] (convexHull ℝ {p, q, r} ∩ convexHull ℝ {p, q, s}) = 0 := by

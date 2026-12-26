@@ -235,6 +235,9 @@ theorem carries_flat {a u v : EuclideanSpace ℝ (Fin n)} {J : ℝ} (hJ : 0 < J)
   · intro p _
     rw [hg]; simp [gram]
 
+theorem units2_eq_Icc : units2 = volume.restrict (Icc (0 : ℝ) 1 ×ˢ Icc (0 : ℝ) 1) := by
+  rw [units2, unit, restrict_Ico_eq_restrict_Icc, Measure.prod_restrict, Measure.volume_eq_prod]
+
 /-- `in_triangle` gives a uniform point in the triangle, in the plane and in the space.
 The constant is 1 divided by the area `J / 2`. -/
 theorem carries_inTriangle {a b c : EuclideanSpace ℝ (Fin n)} {J : ℝ} (hJ : 0 < J)
@@ -281,6 +284,15 @@ instance : NullSingletonClass (μHE[1] : Measure (EuclideanSpace ℝ (Fin n))) w
   measure_singleton x := by
     have := Measure.nullSingletonClass_hausdorff (EuclideanSpace ℝ (Fin n)) (d := 1) one_pos
     simp [Measure.euclideanHausdorffMeasure_def]
+
+/-- An edge has no area. -/
+theorem edge_no_area (a b : EuclideanSpace ℝ (Fin n)) : μHE[2] (segment ℝ a b) = 0 := by
+  refine (Measure.euclideanHausdorffMeasure_zero_or_top one_lt_two _).resolve_right ?_
+  rw [Measure.euclideanHausdorffMeasure_def, smul_apply, ENNReal.smul_def, smul_eq_mul]
+  have : (μH[(1 : ℕ)] : Measure (EuclideanSpace ℝ (Fin n))) (segment ℝ a b) = edist a b := by
+    simp
+  rw [this]
+  exact ENNReal.mul_ne_top ENNReal.coe_ne_top (edist_ne_top _ _)
 
 /-! ## Shapes made of edges or triangles -/
 
