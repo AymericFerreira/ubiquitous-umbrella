@@ -90,8 +90,10 @@ const LARGEST_DISTANCE: f64 = (1u64 << 32) as f64;
 ///
 /// The surface in an unclear cell is not known, so its size is counted as the
 /// size of all the sides of the cell. When this is more than 1/1000 of the
-/// whole surface, the formula is refused. A surface that is folded many times
-/// inside such a tiny cell could have a larger size. This is not checked.
+/// whole surface, the formula is refused. The size of the whole surface is an
+/// estimate from random points, so this limit is not a proof. And a surface
+/// that is folded many times inside such a tiny cell could have a larger size.
+/// This is not checked.
 ///
 /// "Uniform" is up to rounding. For example, a point can be about one rounding
 /// error away from the surface.

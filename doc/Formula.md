@@ -347,6 +347,7 @@ print(0 < len(cells) < 100, abs(cells).max() < 0.001)  # True True
 The package does not know how much surface is in an unclear cell.
 It counts the size of all the sides of the cell.
 When this is more than 1/1000 of the whole surface, you get an error.
+The size of the whole surface is an estimate, so this limit is a good check but not a proof.
 
 The exact size of the shape is not known, so `interior_size()` gives `None`.
 `interior_size_bounds()` gives two numbers, and it is proven that the size is between them.
