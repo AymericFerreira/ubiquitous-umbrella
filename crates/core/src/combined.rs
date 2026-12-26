@@ -220,7 +220,7 @@ fn is_thin<const D: usize>(leaf: &dyn Region<D>, thickness: f64) -> bool {
 }
 
 /// Tells if a try gives a point too rarely.
-fn is_rare(mut works: impl FnMut(&mut Uniform) -> bool) -> bool {
+pub(crate) fn is_rare(mut works: impl FnMut(&mut Uniform) -> bool) -> bool {
     let mut random = Uniform::new(0, 0);
     let hits = (0..TRIAL_POINTS).filter(|_| works(&mut random));
     hits.take(TRIAL_HITS).count() < TRIAL_HITS
@@ -231,7 +231,7 @@ fn is_rare(mut works: impl FnMut(&mut Uniform) -> bool) -> bool {
 /// Each point uses one number of the stream, and takes all its other numbers
 /// from a detour. So the numbers of point `i` are at a known place, whatever
 /// the parts are and however many tries the points before it needed.
-fn try_until_found<T>(
+pub(crate) fn try_until_found<T>(
     random: &mut Uniform,
     mut candidate: impl FnMut(&mut Uniform) -> Option<T>,
 ) -> T {
