@@ -101,6 +101,79 @@ theorem carries_if {Ω E : Type*} [MeasurableSpace Ω] [MeasurableSpace E] {P : 
     · exact hd
     · exact absurd rfl h
 
+/-- **Shapes made of three parts**, with two `if` like in the Rust code. -/
+theorem carries_if3 {Ω E : Type*} [MeasurableSpace Ω] [MeasurableSpace E] {P : Measure Ω} [SFinite P]
+    {μ : Measure E} {F₁ F₂ F₃ : Ω → E} {S₁ S₂ S₃ : Set E} {p q c₁ c₂ c₃ C : ℝ} (hp : 0 ≤ p)
+    (hpq : p ≤ q) (hq : q ≤ 1) (hC0 : 0 ≤ C) (h₁ : Carries F₁ P c₁ (μ.restrict S₁))
+    (h₂ : Carries F₂ P c₂ (μ.restrict S₂)) (h₃ : Carries F₃ P c₃ (μ.restrict S₃))
+    (hC₁ : p * c₁ = C) (hC₂ : (q - p) * c₂ = C) (hC₃ : (1 - q) * c₃ = C)
+    (hS₁ : NullMeasurableSet S₁ μ) (hS₂ : NullMeasurableSet S₂ μ) (hS₃ : NullMeasurableSet S₃ μ)
+    (hd₁₂ : AEDisjoint μ S₁ S₂) (hd₁₃ : AEDisjoint μ S₁ S₃) (hd₂₃ : AEDisjoint μ S₂ S₃) :
+    Carries (fun x : ℝ × Ω => if x.1 < p then F₁ x.2 else if x.1 < q then F₂ x.2 else F₃ x.2)
+      (unit.prod P) C (μ.restrict (S₁ ∪ S₂ ∪ S₃)) := by
+  classical
+  let K : ℝ → Fin 3 := fun x => if x < p then 0 else if x < q then 1 else 2
+  have hK : Measurable K := Measurable.ite measurableSet_Iio measurable_const
+    (Measurable.ite measurableSet_Iio measurable_const measurable_const)
+  have k0 : K ⁻¹' {0} ∩ Ico 0 1 = Ico 0 p := by
+    ext x
+    simp only [K, mem_inter_iff, mem_preimage, mem_singleton_iff, mem_Ico]
+    split_ifs with a b
+    · simp; intros; constructor <;> intros <;> linarith
+    · simp; intros; linarith
+    · simp; intros; linarith
+  have k1 : K ⁻¹' {1} ∩ Ico 0 1 = Ico p q := by
+    ext x
+    simp only [K, mem_inter_iff, mem_preimage, mem_singleton_iff, mem_Ico]
+    split_ifs with a b
+    · simp; intros; linarith
+    · simp; exact ⟨fun h => ⟨by linarith, b⟩, fun h => ⟨by linarith, by linarith⟩⟩
+    · simp; intros; linarith
+  have k2 : K ⁻¹' {2} ∩ Ico 0 1 = Ico q 1 := by
+    ext x
+    simp only [K, mem_inter_iff, mem_preimage, mem_singleton_iff, mem_Ico]
+    split_ifs with a b
+    · simp; intros; linarith
+    · simp; intros; linarith
+    · simp; intros; constructor <;> intros <;> linarith
+  have h := carries_parts (m := unit) (P := P) (μ := μ) (K := K) (G := ![F₁, F₂, F₃])
+    (S := ![S₁, S₂, S₃]) (w := ![p, q - p, 1 - q]) (c := ![c₁, c₂, c₃]) (C := C) hK
+    ?_ ?_ hC0 ?_ ?_ ?_ ?_
+  · refine (h.congr_target ?_).congr_fun ?_
+    · congr 1; ext x; simp [Fin.exists_fin_succ, or_assoc]
+    · rintro ⟨x, ω⟩
+      simp only [K]
+      split_ifs <;> rfl
+  · intro k
+    rw [unit, Measure.restrict_apply (hK (measurableSet_singleton k))]
+    fin_cases k
+    · change volume (K ⁻¹' {0} ∩ _) = _; rw [k0]; simp
+    · change volume (K ⁻¹' {1} ∩ _) = _; rw [k1]; simp
+    · change volume (K ⁻¹' {2} ∩ _) = _; rw [k2]; simp
+  · intro k; fin_cases k <;> simp <;> linarith
+  · intro k; fin_cases k; exacts [h₁, h₂, h₃]
+  · intro k; fin_cases k; exacts [hC₁, hC₂, hC₃]
+  · intro k; fin_cases k; exacts [hS₁, hS₂, hS₃]
+  · intro j k hjk
+    fin_cases j <;> fin_cases k <;> first | exact absurd rfl hjk | assumption | (exact AEDisjoint.symm ‹_›)
+
+/-- In Rust, `0.5f64.copysign(x)`: one half, with the sign of `x`. -/
+noncomputable def halfWithSign (x : ℝ) : ℝ := if x < 0 then -0.5 else 0.5
+
+/-- **Two sides of the same size.** The sign of a centered random number picks the side. -/
+theorem carries_two_sides {Ω E : Type*} [MeasurableSpace Ω] [MeasurableSpace E] {P : Measure Ω}
+    [SFinite P] {μ : Measure E} {F : ℝ → Ω → E} {S₁ S₂ : Set E} {c : ℝ}
+    (h₁ : Carries (F (-0.5)) P c (μ.restrict S₁)) (h₂ : Carries (F 0.5) P c (μ.restrict S₂))
+    (hS₁ : NullMeasurableSet S₁ μ) (hS₂ : NullMeasurableSet S₂ μ) (hd : AEDisjoint μ S₁ S₂) :
+    Carries (fun x : ℝ × Ω => F (halfWithSign (x.1 - 0.5)) x.2) (unit.prod P) (c / 2)
+      (μ.restrict (S₁ ∪ S₂)) := by
+  refine (carries_if (p := 1 / 2) (by norm_num) (by norm_num) (div_nonneg h₁.nonneg two_pos.le) h₁ h₂
+    (by ring) (by ring) hS₁ hS₂ hd).congr_fun ?_
+  rintro ⟨x, ω⟩
+  have : x - 0.5 < 0 ↔ x < 1 / 2 := by constructor <;> intro <;> linarith
+  simp only [halfWithSign, this]
+  split_ifs <;> rfl
+
 /-! ## Parts picked with limits, like in `flat.rs` -/
 
 section Limits
