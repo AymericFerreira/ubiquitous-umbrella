@@ -1,0 +1,6 @@
+^\.gitignore$
+^bootstrap\.R$
+^src/target$
+^src/.*\.(o|so|dll)$
+^.*\.tar\.gz$
+^.*\.Rcheck$

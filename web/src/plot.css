@@ -1,0 +1,54 @@
+@import "./style.css";
+
+body {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100dvh;
+}
+
+.bar,
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
+  align-items: center;
+}
+
+.bar {
+  padding: 0.6rem 1.25rem;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.bar p {
+  flex: 1 1 18rem;
+  margin: 0;
+}
+
+.bar p span {
+  display: block;
+}
+
+.quiet {
+  color: var(--quiet);
+}
+
+.size {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.size input {
+  width: 8rem;
+}
+
+@media (max-width: 760px) {
+  .bar {
+    padding: 0.6rem 1rem;
+  }
+
+  .bar p {
+    flex-basis: 100%;
+  }
+}

@@ -1,0 +1,3 @@
+# build.m makes these files.
+*.mex*
+*.o

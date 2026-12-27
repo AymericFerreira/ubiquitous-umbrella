@@ -1,0 +1,67 @@
+use std::f64::consts::{PI, TAU};
+
+pub const N: usize = 200_000;
+
+/// Kolmogorov-Smirnov test: the largest gap to a uniform law, times √n.
+/// A correct sampler goes over 1.95 about once in 1000 seeds.
+fn ks(mut values: Vec<f64>) -> f64 {
+    values.sort_by(f64::total_cmp);
+    let n = values.len() as f64;
+    let gap = values.iter().enumerate().fold(0.0f64, |gap, (i, v)| {
+        gap.max(v - i as f64 / n).max((i + 1) as f64 / n - v)
+    });
+    gap * n.sqrt()
+}
+
+/// Chi-square test on a grid of cells, as a distance in standard deviations.
+fn grid<const K: usize>(units: &[[f64; K]]) -> f64 {
+    const SIDE: usize = 6;
+    let mut counts = vec![0usize; SIDE.pow(K as u32)];
+    for unit in units {
+        let cell = unit.iter().fold(0, |cell, v| {
+            cell * SIDE + ((v * SIDE as f64) as usize).min(SIDE - 1)
+        });
+        counts[cell] += 1;
+    }
+    let expected = units.len() as f64 / counts.len() as f64;
+    let chi2: f64 = counts
+        .iter()
+        .map(|&c| (c as f64 - expected).powi(2) / expected)
+        .sum();
+    let freedom = (counts.len() - 1) as f64;
+    (chi2 - freedom) / (2.0 * freedom).sqrt()
+}
+
+pub fn is_uniform<const K: usize>(units: &[[f64; K]]) -> bool {
+    (0..K).all(|axis| ks(units.iter().map(|u| u[axis]).collect()) < 1.95) && grid(units) < 4.0
+}
+
+pub fn turn(x: f64, y: f64) -> f64 {
+    (y.atan2(x) + PI) / TAU
+}
+
+/// Plain evenly spread numbers, to feed the wrong formulas.
+pub fn unit_points() -> Vec<[f64; 3]> {
+    let mut state = 1u64;
+    let mut next = || {
+        // SplitMix64
+        state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        (z ^ (z >> 31)) as f64 / u64::MAX as f64
+    };
+    (0..N).map(|_| [next(), next(), next()]).collect()
+}
+
+#[test]
+fn checks_accept_good_numbers() {
+    assert!(is_uniform(&unit_points()));
+}
+
+#[test]
+fn grid_rejects_linked_axes() {
+    // Each axis alone is perfect here. Only the grid sees the problem.
+    let units: Vec<_> = unit_points().iter().map(|[a, _, _]| [*a, *a]).collect();
+    assert!(!is_uniform(&units));
+}

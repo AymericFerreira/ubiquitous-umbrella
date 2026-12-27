@@ -1,0 +1,16 @@
+LIBRARY = target/release/libubiquitous_umbrella_c.a
+
+# The first folder exists in the repository, the second in a source package.
+PKG_CPPFLAGS = -I../../../crates/c/include -Irust/crates/c/include
+PKG_LIBS = $(LIBRARY) -lpthread -ldl -lm
+
+# The library comes first, for its clear message when Rust is missing.
+all: $(LIBRARY) $(SHLIB)
+	rm -rf target
+
+$(SHLIB): $(LIBRARY)
+
+$(LIBRARY):
+	sh ../tools/build-rust.sh
+
+.PHONY: all

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Turn uniform random points in and on 13 shapes, and compare them with common wrong methods." />
+    <title>Ubiquitous Umbrella: see the points</title>
+    <!-- A picture without a file, so the browser does not ask for one. -->
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cg fill='%231d5fa8'%3E%3Ccircle cx='8' cy='3' r='2'/%3E%3Ccircle cx='3' cy='7' r='2'/%3E%3Ccircle cx='13' cy='7' r='2'/%3E%3Ccircle cx='8' cy='8' r='1.5'/%3E%3Ccircle cx='8' cy='13' r='2'/%3E%3C/g%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/src/page.css" />
+  </head>
+  <body>
+    <main>
+      <div class="titles">
+        <p class="wrong" id="wrong-title" hidden></p>
+        <p class="right" id="right-title"></p>
+      </div>
+      <div class="stage" id="stage">
+        <canvas id="canvas" tabindex="0" role="img" aria-describedby="caption help"></canvas>
+        <div class="cover">
+          <p id="cover" role="status"></p>
+          <button id="anyway" type="button" hidden>Make them anyway</button>
+        </div>
+      </div>
+      <div class="caption" id="caption">
+        <p id="why" hidden></p>
+        <p class="quiet"><span id="facts"></span> <a id="lesson"></a></p>
+      </div>
+    </main>
+
+    <form class="panel" id="panel" aria-label="Settings">
+      <h1>Ubiquitous Umbrella</h1>
+      <p>Uniform random points in and on shapes.</p>
+
+      <section aria-label="Shape">
+        <div class="field">
+          <label for="shape">Shape</label>
+          <select id="shape"></select>
+        </div>
+        <fieldset class="field">
+          <legend>Points are</legend>
+          <div class="choice">
+            <label><input type="radio" name="part" value="interior" />Inside</label>
+            <label><input type="radio" name="part" value="surface" /><span id="surface-name"></span></label>
+          </div>
+        </fieldset>
+        <div id="fields" class="fields"></div>
+        <p class="error" id="error" role="alert" hidden></p>
+      </section>
+
+      <section aria-labelledby="compare-title">
+        <h2 id="compare-title">Compare</h2>
+        <label class="check"><input type="checkbox" id="compare" />Compare with a wrong method</label>
+        <div class="field" id="method-field" hidden>
+          <label for="method">Wrong method</label>
+          <select id="method"></select>
+        </div>
+        <p id="nothing-wrong" hidden></p>
+      </section>
+
+      <section aria-labelledby="points-title">
+        <h2 id="points-title">Points</h2>
+        <div class="field">
+          <div class="top">
+            <label for="points">Number of points</label>
+            <button class="plain" type="button" id="points-usual" aria-label="Use the usual number of points">usual</button>
+          </div>
+          <input type="number" id="points" inputmode="numeric" />
+          <input type="range" id="points-slider" aria-label="Number of points, slider" step="0.01" />
+        </div>
+        <div class="field">
+          <label for="seed">Seed</label>
+          <div class="row">
+            <input type="number" id="seed" inputmode="numeric" />
+            <button type="button" id="new-seed">New seed</button>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="view-title">
+        <h2 id="view-title">View</h2>
+        <div class="field">
+          <div class="top">
+            <label for="size">Point size</label>
+            <button class="plain" type="button" id="size-usual" aria-label="Use the usual point size">usual</button>
+            <output id="size-value" for="size"></output>
+          </div>
+          <input type="range" id="size" step="0.01" />
+        </div>
+        <label class="check" id="slice-field"><input type="checkbox" id="slice" />Show only a thin slice</label>
+        <div class="row wide">
+          <button type="button" id="reset">Reset view</button>
+          <button type="button" id="copy">Copy link</button>
+        </div>
+        <p id="copied" role="status" hidden></p>
+        <p id="help"></p>
+      </section>
+    </form>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

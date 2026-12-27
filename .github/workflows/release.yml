@@ -1,0 +1,90 @@
+# Builds the Python packages for every system, and tests them.
+# It sends them to PyPI only for a tag such as v0.1.0.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+    branches: [rust-core]
+    paths: [.github/workflows/release.yml, pyproject.toml, crates/python/Cargo.toml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86, os: ubuntu-latest, target: x86_64 }
+          - { name: linux-arm, os: ubuntu-24.04-arm, target: aarch64 }
+          # One package for both kinds of Mac.
+          - { name: mac, os: macos-latest, target: universal2-apple-darwin }
+          - { name: windows, os: windows-latest, target: x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: PyO3/maturin-action@v1.51.0
+        with:
+          target: ${{ matrix.target }}
+          manylinux: "2_28"
+          args: --release --locked --out dist
+      - uses: astral-sh/setup-uv@v10.4.2
+      # The oldest and the newest Python use the same package.
+      - name: Test the package
+        shell: bash
+        run: |
+          mkdir away && cp -r tests away/
+          for version in 3.10 3.14; do
+            uv venv --clear --python $version
+            uv pip install pytest dist/*.whl
+            (cd away && uv run --no-project --python ../.venv python -m pytest tests)
+          done
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: package-${{ matrix.name }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: PyO3/maturin-action@v1.51.0
+        with:
+          command: sdist
+          args: --out dist
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Build and test from the source package
+        run: |
+          mkdir away && cp -r tests away/
+          uv venv && uv pip install pytest dist/*.tar.gz
+          cd away && uv run --no-project --python ../.venv python -m pytest tests
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: package-source
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, source]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # PyPI trusts this workflow and this environment, so there is no password.
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: dist
+      - name: Check that the tag is the version of the package
+        run: ls dist/ubiquitous_umbrella-"${GITHUB_REF_NAME#v}".tar.gz
+      - uses: pypa/gh-action-pypi-publish@v1.14.3

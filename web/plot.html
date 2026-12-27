@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Points - Ubiquitous Umbrella</title>
+    <link rel="icon" href="data:," />
+    <!--STYLE-->
+  </head>
+  <body>
+    <main class="stage" id="stage" aria-busy="true">
+      <canvas id="canvas" tabindex="0" role="img" aria-label="Points" aria-describedby="help"></canvas>
+      <div class="cover"><p id="cover" role="status">Loading the points...</p></div>
+    </main>
+    <div class="bar">
+      <p>
+        <span id="facts"></span>
+        <span class="quiet" id="ranges"></span>
+      </p>
+      <span id="help" hidden>Keys: arrows turn, Shift and arrows move, + and - zoom, 0 resets.</span>
+      <div class="controls" id="controls">
+        <label class="size">Point size <input type="range" id="size" step="0.01" /></label>
+        <label class="check" id="slice-field"><input type="checkbox" id="slice" />Show only a thin slice</label>
+        <button type="button" id="reset">Reset view</button>
+      </div>
+    </div>
+    <!--POINTS-->
+    <!--CODE-->
+  </body>
+</html>
