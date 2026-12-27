@@ -9,7 +9,7 @@ mod shapes;
 use js_sys::Float32Array;
 use wasm_bindgen::prelude::*;
 
-pub use shapes::sample;
+pub use shapes::{check, sample};
 
 /// Returns `n` points as packed coordinates: x, y, (z,) x, y, (z,) ...
 ///
@@ -43,4 +43,16 @@ pub fn sample_points(
             .copy_from(to);
     }
     Ok(packed)
+}
+
+/// Tells if points are uniform, see [`check`]. `points` are packed
+/// coordinates: x, y, (z,) x, y, (z,) ...
+#[wasm_bindgen(js_name = checkPoints)]
+pub fn check_js(
+    shape: &str,
+    parameters: &[f64],
+    surface: bool,
+    points: &[f64],
+) -> Result<Vec<f64>, JsError> {
+    check(shape, parameters, surface, points).map_err(|e| JsError::new(&e))
 }

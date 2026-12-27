@@ -9,7 +9,7 @@ use ubiquitous_umbrella::{Region, Shape};
 
 use crate::{
     combine::{self, AnyShape, Operation},
-    shapes::{read_vertices, sample},
+    shapes::{check, read_vertices, sample, Report},
 };
 
 /// A shape given by a formula, in 2D or in 3D.
@@ -103,6 +103,11 @@ impl Formula {
         for_both!(self, shape => {
             sample(py, n, seed, |out, seed| shape.fill_surface(out, seed))
         })
+    }
+
+    /// The Python function `check` uses this.
+    fn _check(&self, py: Python<'_>, points: &Bound<'_, PyAny>, surface: bool) -> PyResult<Report> {
+        for_both!(self, shape => check(py, &**shape, points, surface))
     }
 
     /// Tell for each point if it is inside the shape.

@@ -25,6 +25,8 @@ plot(on_surface)  # opens the points in your browser
 - **Shapes made from other shapes**: `a | b`, `a & b` and `a - b`.
 - **Inside and on the boundary**, for every shape.
   Only an open mesh has no inside.
+- **Shapes from a formula**: `Formula("x^2 + y^2 + z^2 - 1", low, high)`.
+- **A checker**: `check` tells if the points of any function are uniform, and where they are not.
 - **NumPy arrays**: each result has one point per row.
 - **Fast**: the core is in Rust and uses all the processor cores.
 - **Seeds**: the same seed gives the same points, with any number of threads.
