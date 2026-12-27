@@ -12,6 +12,7 @@
 mod batch;
 mod capsule;
 mod carlson;
+mod check;
 mod combined;
 mod cone;
 mod cuboid;
@@ -40,6 +41,7 @@ mod triangle;
 mod triangle3d;
 
 pub use capsule::Capsule;
+pub use check::{check_points, CheckError, Density, Part, Report, Verdict, FEWEST_POINTS};
 pub use combined::Combined;
 pub use cone::Cone;
 pub use cuboid::Cuboid;
