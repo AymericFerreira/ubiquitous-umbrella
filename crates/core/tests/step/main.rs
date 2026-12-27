@@ -39,7 +39,7 @@ fn assert_same_spread(a: &[Point], b: &[Point], bounds: [Point; 2], name: &str) 
 }
 
 /// Compares a solid of a file with the same shape.
-fn compare(name: &str, solid: &CadSolid, pose: &Pose, shape: &(impl Shape<3> + Region<3>)) {
+fn compare(name: &str, solid: &CadSolid, pose: &Pose, shape: &impl Region<3>) {
     let bounds @ [low, high] = shape.bounds();
     let undo =
         |points: Vec<Point>| -> Vec<Point> { points.into_iter().map(|p| pose.undo(p)).collect() };
@@ -86,7 +86,7 @@ fn compare(name: &str, solid: &CadSolid, pose: &Pose, shape: &(impl Shape<3> + R
 fn check(
     name: &str,
     write: impl Fn(&mut Writer) -> Vec<usize> + Sync,
-    shape: &(impl Shape<3> + Region<3> + Sync),
+    shape: &(impl Region<3> + Sync),
 ) {
     for seed in 0..8 {
         let mut w = Writer::new(seed);
@@ -337,7 +337,7 @@ fn every_system_gives_the_same_bits() {
     #[rustfmt::skip]
     let expected = [
         ("drilled box", [0xca35634ae7f5762a, 0x4d06cb2ed2bc7c61]),
-        ("slanted cut", [0x094796834ef4710a, 0x834d2fa1c9885215]),
+        ("slanted cut", [0x5f89444e5cd8bb47, 0x834d2fa1c9885215]),
         ("splines", [0x0a33a99393f2285e, 0x85b15bea254873cc]),
         ("dome", [0x0190a66e8838a885, 0x530083472f920401]),
         ("half torus", [0x7838e6fdf9e9ea2f, 0x8020c4b46f5c4401]),

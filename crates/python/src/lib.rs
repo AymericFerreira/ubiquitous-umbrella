@@ -4,6 +4,7 @@ mod combine;
 mod formula;
 mod pool;
 mod shapes;
+mod step;
 
 #[pyo3::pymodule]
 mod _core {
@@ -11,7 +12,9 @@ mod _core {
     use crate::formula::Formula;
     #[pymodule_export]
     use crate::shapes::{
-        Capsule, Combined2D, Combined3D, Cone, Cuboid, Cylinder, Disk, Ellipsoid, Mesh, Polygon,
-        Rectangle, Sphere, Tetrahedron, Torus, Triangle, Triangle3D,
+        CadSolid, Capsule, Combined2D, Combined3D, Cone, Cuboid, Cylinder, Disk, Ellipsoid, Mesh,
+        Polygon, Rectangle, Sphere, Tetrahedron, Torus, Triangle, Triangle3D,
     };
+    #[pymodule_export]
+    use crate::step::StepFile;
 }

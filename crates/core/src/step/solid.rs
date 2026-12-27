@@ -4,7 +4,11 @@ use std::{fmt, sync::Arc};
 
 use rayon::prelude::*;
 
-use super::{surface::Surface, trim::Trim, StepError};
+use super::{
+    surface::{Kind, Surface},
+    trim::Trim,
+    StepError,
+};
 use crate::{
     combined::{is_rare, try_until_found},
     flat::{dot, minus},
@@ -232,7 +236,12 @@ fn box_of(surface: &Surface, place: [[f64; 2]; 2]) -> [Point; 2] {
     let corners = corners.map(|place| surface.frame.to_global(surface.at(place)));
     let [low, high] = box_around(&corners);
     let margin = surface.bulge(place);
-    [low.map(|v| v - margin), high.map(|v| v + margin)]
+    // A cylinder and a cone are straight along their axis.
+    let margin = match surface.kind {
+        Kind::Cylinder { .. } | Kind::Cone { .. } => surface.frame.across().map(|v| v * margin),
+        _ => [margin; 3],
+    };
+    [minus(low, margin), [0, 1, 2].map(|i| high[i] + margin[i])]
 }
 
 /// A direction that looks random. The same number gives the same one.

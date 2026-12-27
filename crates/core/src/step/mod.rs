@@ -192,8 +192,8 @@ fn is_in_shape(model: &StepModel, links: &step_io::RefGraph, key: m::EntityKey) 
     links.referrers(key).iter().any(|user| match user {
         m::EntityKey::ComplexEntity(id) => {
             let parts = &model[*id].parts;
-            let is_drawing = |p| matches!(p, &m::PartialEntity::DraughtingModel { .. });
-            let is_shape = |p| matches!(p, &m::PartialEntity::ShapeRepresentation { .. });
+            let is_drawing = |p| matches!(p, &m::PartialEntity::DraughtingModel);
+            let is_shape = |p| matches!(p, &m::PartialEntity::ShapeRepresentation);
             parts.iter().any(is_shape) && !parts.iter().any(is_drawing)
         }
         _ => user
@@ -345,7 +345,7 @@ impl Reader<'_> {
             }
             SurfaceKind::Conical(s) => {
                 let turn = s.semi_angle * self.radians / TAU;
-                if !(1e-9..0.25 - 1e-9).contains(&turn) || !(s.radius >= 0.0) {
+                if !(1e-9..0.25 - 1e-9).contains(&turn) || !(0.0..f64::MAX).contains(&s.radius) {
                     return Err(bad("the angle or the radius of the cone is not possible"));
                 }
                 let (sin, cos) = sin_cos_turn(turn);
@@ -498,22 +498,25 @@ fn is_free(kind: &SurfaceKind<'_>) -> bool {
 mod tests {
     use super::*;
 
+    /// The random points of each face must agree with a formula that uses only
+    /// its borders.
     #[test]
-    #[ignore = "for looking at one file"]
-    fn show_faces() {
-        let path = std::env::var("STEP").unwrap();
+    fn faces_have_the_right_size() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../doc/files/plate.step");
         let file = StepFile::read(&std::fs::read(path).unwrap()).unwrap();
-        let (mut total, mut away) = (0.0, 0.0f64);
-        for (kind, measured, cover, exact) in file.solids()[0].face_sizes() {
-            let share = (exact / cover).clamp(0.0, 1.0);
-            let error = cover * (share * (1.0 - share) / 1e5).sqrt() + 1e-6 * exact;
-            let deviations = (measured - exact) / error;
-            total += exact;
-            away = away.max(deviations.abs());
-            if deviations.abs() > 4.0 {
-                println!("FACE {measured} {exact} {cover} {deviations:.1} {kind}");
+        for solid in file.solids() {
+            for (kind, measured, cover, exact) in solid.face_sizes() {
+                let share = (exact / cover).clamp(0.0, 1.0);
+                let error = cover * (share * (1.0 - share) / 1e5).sqrt() + 1e-6 * exact;
+                let deviations = (measured - exact) / error;
+                assert!(deviations.abs() < 5.0, "{kind}: {measured} and {exact}");
             }
         }
-        println!("TOTAL {total} worst {away:.1}");
+        let area = |i: usize| -> f64 { file.solids()[i].face_sizes().iter().map(|f| f.3).sum() };
+        let hole = TAU * 12.0 * 5.0 - TAU * 144.0;
+        let plate = 2.0 * (2400.0 + 5.0 * (40.0 + 60.0)) + hole;
+        assert!((area(0) / plate - 1.0).abs() < 1e-5, "{}", area(0));
+        let pin = TAU * 11.0 * (30.0 + 11.0);
+        assert!((area(1) / pin - 1.0).abs() < 1e-5, "{}", area(1));
     }
 }

@@ -39,7 +39,7 @@ impl Frame {
         })
     }
 
-    pub fn to_local(&self, p: Point) -> Point {
+    pub fn to_local(self, p: Point) -> Point {
         self.turn_to_local(minus(p, self.origin))
     }
 
@@ -47,7 +47,7 @@ impl Frame {
         self.axes.map(|axis| dot(axis, v))
     }
 
-    pub fn to_global(&self, p: Point) -> Point {
+    pub fn to_global(self, p: Point) -> Point {
         let v = self.turn_to_global(p);
         [0, 1, 2].map(|i| self.origin[i] + v[i])
     }
@@ -55,6 +55,12 @@ impl Frame {
     pub fn turn_to_global(&self, v: Point) -> Point {
         let [x, y, z] = self.axes;
         [0, 1, 2].map(|i| v[0] * x[i] + v[1] * y[i] + v[2] * z[i])
+    }
+
+    /// For each axis of the space, how long a unit step at a right angle to the
+    /// z axis can be along it.
+    pub fn across(&self) -> Point {
+        self.axes[2].map(|v| ((1.0 - v) * (1.0 + v)).max(0.0).sqrt())
     }
 
     /// Moves this frame from the inside of `outer` to the outside.

@@ -175,7 +175,8 @@ macro_rules! shape_class {
             /// Return the size of the interior: an area in 2D, a volume in 3D.
             ///
             /// It is None when no exact size is known: for a combination of
-            /// shapes, and for a closed Mesh that is not a convex hull. See
+            /// shapes, for a CadSolid, and for a closed Mesh that is not a
+            /// convex hull. See
             /// interior_size_bounds.
             fn interior_size(&self) -> Option<f64> {
                 self.0.interior_size()
@@ -189,7 +190,7 @@ macro_rules! shape_class {
 
             /// Return the size of the surface: a length in 2D, an area in 3D.
             ///
-            /// It is None for a combination of shapes.
+            /// It is None for a combination of shapes, and for a CadSolid.
             fn surface_size(&self) -> Option<f64> {
                 self.0.surface_size()
             }
@@ -488,6 +489,26 @@ shape_class! {
     Combined3D {}
 }
 
+shape_class! {
+    /// A solid from a STEP file, with its exact faces. Get it from StepFile.
+    ///
+    /// The points on a curved face are on the exact surface of the file, and
+    /// not on triangles.
+    CadSolid {
+        /// The name in the file. It can be empty.
+        #[getter]
+        fn name(&self) -> &str {
+            self.0.name()
+        }
+
+        /// The number of faces.
+        #[getter]
+        fn face_count(&self) -> usize {
+            self.0.face_count()
+        }
+    }
+}
+
 /// Returns nothing when the object is not a shape of this package.
 pub fn read_shape(object: &Bound<'_, PyAny>) -> Option<AnyShape> {
     macro_rules! first_match {
@@ -500,6 +521,7 @@ pub fn read_shape(object: &Bound<'_, PyAny>) -> Option<AnyShape> {
     first_match! {
         Disk Rectangle Triangle Polygon Combined2D
         Sphere Cuboid Cylinder Cone Capsule Ellipsoid Torus Tetrahedron Mesh Combined3D Triangle3D
+        CadSolid
         Formula
     }
     None
