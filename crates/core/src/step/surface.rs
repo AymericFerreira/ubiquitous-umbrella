@@ -71,6 +71,13 @@ impl Frame {
         }
     }
 
+    /// Tells if two frames are the same, except for rounding.
+    pub fn is_like(&self, other: &Self) -> bool {
+        let size = 1.0 + length(self.origin);
+        length(minus(self.origin, other.origin)) < 1e-9 * size
+            && (0..3).all(|i| length(minus(self.axes[i], other.axes[i])) < 1e-9)
+    }
+
     /// The frame that undoes this one.
     pub fn inverse(&self) -> Self {
         let [x, y, z] = self.axes;

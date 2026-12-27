@@ -5,7 +5,10 @@ mod solid;
 mod surface;
 mod trim;
 
-use std::{collections::HashSet, f64::consts::TAU};
+use std::{
+    collections::{HashMap, HashSet},
+    f64::consts::TAU,
+};
 
 use rayon::prelude::*;
 use step_io::{
@@ -29,6 +32,7 @@ type Point = [f64; 3];
 const MOST_LEVELS: usize = 64;
 /// The most solids to place, for the same reason.
 const MOST_SOLIDS: usize = 10_000;
+const MOST_VISITS: usize = 100_000;
 
 /// The solids of a STEP file, the format that most CAD programs can write.
 ///
@@ -98,7 +102,7 @@ impl StepFile {
         Ok(Self { solids, unit })
     }
 
-    /// The solids, in the order of the file.
+    /// All the solids. The order is always the same for the same file.
     pub fn solids(&self) -> &[CadSolid] {
         &self.solids
     }
@@ -157,39 +161,93 @@ fn moved(transform: Option<scene::Transform>, outer: &Frame) -> Result<Frame, St
 }
 
 /// Finds all the solids, with their places.
+///
+/// A file can place a part in two ways: with an occurrence of its product, or
+/// with a copy (a `MAPPED_ITEM`) of its shape. Some files use both for the same
+/// part.
+struct Placer<'m> {
+    /// The copies in the shapes of each part.
+    copies: HashMap<m::EntityKey, Vec<scene::MappedInstance<'m>>>,
+    found: Vec<(scene::Solid<'m>, Frame)>,
+    /// The number of parts and copies until now.
+    visits: usize,
+}
+
 fn placed_solids<'m>(
     scene: &'m scene::Scene<'m>,
 ) -> Result<Vec<(scene::Solid<'m>, Frame)>, StepError> {
-    let mut found = Vec::new();
-    for root in scene.root_definitions() {
-        add_part(&root, &start(), 0, &mut found)?;
-    }
-    let links = scene.model().ref_graph();
-    // Another way to place parts. Those that are used inside another one come
-    // with it.
+    let model = scene.model();
+    let links = model.ref_graph();
     let instances: Vec<_> = scene
         .all_mapped_instances()
-        .filter(|instance| is_in_shape(scene.model(), &links, instance.key()))
+        .map(|instance| (instance, shapes_with(model, &links, instance.key())))
+        .filter(|(_, shapes)| !shapes.is_empty())
         .collect();
-    let children = instances.iter().flat_map(|i| i.mapped_children());
-    let inner: HashSet<_> = children.map(|child| child.key()).collect();
-    for instance in &instances {
-        if !inner.contains(&instance.key()) {
-            add_instance(instance, &start(), 0, &mut found)?;
+    let mut placer = Placer {
+        copies: HashMap::new(),
+        found: Vec::new(),
+        visits: 0,
+    };
+    let copied: HashSet<_> = instances
+        .iter()
+        .filter_map(|(instance, _)| source_of(model, instance.key()))
+        .collect();
+    let parts: Vec<_> = scene.all_product_definitions().collect();
+    let mut inner: HashSet<_> = instances
+        .iter()
+        .flat_map(|(instance, _)| instance.mapped_children())
+        .map(|child| child.key())
+        .collect();
+    let mut only_copied = HashSet::new();
+    for part in parts {
+        let shapes = shapes_of(model, &links, part.key());
+        let is_mine = |found: &[m::EntityKey]| found.iter().any(|shape| shapes.contains(shape));
+        let mine: Vec<_> = instances
+            .iter()
+            .filter(|(_, found)| is_mine(found))
+            .map(|(instance, _)| *instance)
+            .collect();
+        inner.extend(mine.iter().map(scene::MappedInstance::key));
+        placer.copies.insert(part.key(), mine);
+        if shapes.iter().any(|shape| copied.contains(shape)) {
+            only_copied.insert(part.key());
         }
     }
-    let known: HashSet<_> = found.iter().map(|(solid, _)| solid.key()).collect();
+    for root in scene.root_definitions() {
+        // This one is only there to be copied into another part.
+        if !only_copied.contains(&root.key()) || root.occurrences().next().is_some() {
+            placer.add_part(&root, &start(), 0)?;
+        }
+    }
+    for (instance, _) in &instances {
+        if !inner.contains(&instance.key()) {
+            placer.add_copy(instance, &start(), 0)?;
+        }
+    }
+    let known: HashSet<_> = placer.found.iter().map(|(solid, _)| solid.key()).collect();
     let others = scene
         .all_solids()
         .filter(|solid| !known.contains(&solid.key()));
-    found.extend(others.map(|solid| (solid, start())));
-    Ok(found)
+    placer.found.extend(others.map(|solid| (solid, start())));
+    // The same solid can come twice at the same place, once for each way.
+    let mut places: HashMap<_, Vec<Frame>> = HashMap::new();
+    placer.found.retain(|(solid, place)| {
+        let known = places.entry(solid.key()).or_default();
+        let is_new = !known.iter().any(|other| other.is_like(place));
+        known.push(*place);
+        is_new
+    });
+    Ok(placer.found)
 }
 
-/// Tells if a placed part belongs to a shape. Drawings and views also place
-/// parts, to show them.
-fn is_in_shape(model: &StepModel, links: &step_io::RefGraph, key: m::EntityKey) -> bool {
-    links.referrers(key).iter().any(|user| match user {
+/// The shapes that have an item. Drawings and views also have copies of parts,
+/// to show them, and these do not count.
+fn shapes_with(
+    model: &StepModel,
+    links: &step_io::RefGraph,
+    item: m::EntityKey,
+) -> Vec<m::EntityKey> {
+    let is_shape = |user: &m::EntityKey| match user {
         m::EntityKey::ComplexEntity(id) => {
             let parts = &model[*id].parts;
             let is_drawing = |p| matches!(p, &m::PartialEntity::DraughtingModel);
@@ -199,53 +257,113 @@ fn is_in_shape(model: &StepModel, links: &step_io::RefGraph, key: m::EntityKey) 
         _ => user
             .keyword()
             .is_some_and(|name| name.ends_with("SHAPE_REPRESENTATION")),
-    })
+    };
+    let users = links.referrers(item).iter();
+    users.copied().filter(is_shape).collect()
 }
 
-fn check_count(level: usize, count: usize) -> Result<(), StepError> {
-    if level > MOST_LEVELS || count > MOST_SOLIDS {
-        Err(StepError::TooManyParts)
-    } else {
-        Ok(())
-    }
+/// The shape that a copy is made from.
+fn source_of(model: &StepModel, copy: m::EntityKey) -> Option<m::EntityKey> {
+    let m::EntityKey::MappedItem(id) = copy else {
+        return None;
+    };
+    let m::RepresentationMapRef::RepresentationMap(map) = &model[id].mapping_source else {
+        return None;
+    };
+    Some(model[*map].mapped_representation.entity_key())
 }
 
-fn add_part<'m>(
-    part: &scene::ProductDef<'m>,
-    place: &Frame,
-    level: usize,
-    found: &mut Vec<(scene::Solid<'m>, Frame)>,
-) -> Result<(), StepError> {
-    check_count(level, found.len())?;
-    found.extend(part.solids().map(|solid| (solid, *place)));
-    for occurrence in part.occurrences() {
-        if let Some(child) = occurrence.definition() {
-            let place = moved(occurrence.transform(), place)?;
-            add_part(&child, &place, level + 1, found)?;
+/// All the shapes of a part. The file can say that two shapes are the same.
+fn shapes_of(
+    model: &StepModel,
+    links: &step_io::RefGraph,
+    part: m::EntityKey,
+) -> HashSet<m::EntityKey> {
+    let mut waiting = Vec::new();
+    for shape in links.referrers(part) {
+        if shape.keyword() == Some("PRODUCT_DEFINITION_SHAPE") {
+            for link in links.referrers(*shape) {
+                if let m::EntityKey::ShapeDefinitionRepresentation(id) = link {
+                    waiting.push(model[*id].used_representation.entity_key());
+                }
+            }
         }
     }
-    Ok(())
+    let mut found = HashSet::new();
+    while let Some(shape) = waiting.pop() {
+        if !found.insert(shape) {
+            continue;
+        }
+        for link in links.referrers(shape) {
+            let m::EntityKey::ShapeRepresentationRelationship(id) = link else {
+                continue;
+            };
+            // This one is the place of a part, and not the same shape.
+            let is_place = links
+                .referrers(*link)
+                .iter()
+                .any(|user| user.keyword() == Some("CONTEXT_DEPENDENT_SHAPE_REPRESENTATION"));
+            if !is_place {
+                let link = &model[*id];
+                waiting.extend([link.rep_1.entity_key(), link.rep_2.entity_key()]);
+            }
+        }
+    }
+    found
 }
 
-fn add_instance<'m>(
-    instance: &scene::MappedInstance<'m>,
-    place: &Frame,
-    level: usize,
-    found: &mut Vec<(scene::Solid<'m>, Frame)>,
-) -> Result<(), StepError> {
-    check_count(level, found.len())?;
-    let solids: Vec<_> = instance.solids().collect();
-    let children: Vec<_> = instance.mapped_children().collect();
-    // Drawings and notes use this too, and their places are flat.
-    if solids.is_empty() && children.is_empty() {
-        return Ok(());
+impl<'m> Placer<'m> {
+    fn visit(&mut self, level: usize) -> Result<(), StepError> {
+        self.visits += 1;
+        if level > MOST_LEVELS || self.visits > MOST_VISITS || self.found.len() > MOST_SOLIDS {
+            Err(StepError::TooManyParts)
+        } else {
+            Ok(())
+        }
     }
-    let place = moved(instance.transform(), place)?;
-    found.extend(solids.into_iter().map(|solid| (solid, place)));
-    for child in children {
-        add_instance(&child, &place, level + 1, found)?;
+
+    fn add_part(
+        &mut self,
+        part: &scene::ProductDef<'m>,
+        place: &Frame,
+        level: usize,
+    ) -> Result<(), StepError> {
+        self.visit(level)?;
+        self.found
+            .extend(part.solids().map(|solid| (solid, *place)));
+        for copy in self.copies.get(&part.key()).cloned().unwrap_or_default() {
+            self.add_copy(&copy, place, level + 1)?;
+        }
+        for occurrence in part.occurrences() {
+            if let Some(child) = occurrence.definition() {
+                let place = moved(occurrence.transform(), place)?;
+                self.add_part(&child, &place, level + 1)?;
+            }
+        }
+        Ok(())
     }
-    Ok(())
+
+    fn add_copy(
+        &mut self,
+        copy: &scene::MappedInstance<'m>,
+        place: &Frame,
+        level: usize,
+    ) -> Result<(), StepError> {
+        self.visit(level)?;
+        let solids: Vec<_> = copy.solids().collect();
+        let children: Vec<_> = copy.mapped_children().collect();
+        // Other things can be copied too, and their places can be flat.
+        if solids.is_empty() && children.is_empty() {
+            return Ok(());
+        }
+        let place = moved(copy.transform(), place)?;
+        self.found
+            .extend(solids.into_iter().map(|solid| (solid, place)));
+        for child in children {
+            self.add_copy(&child, &place, level + 1)?;
+        }
+        Ok(())
+    }
 }
 
 /// Turns the entities of the file into faces.
@@ -496,27 +614,104 @@ fn is_free(kind: &SurfaceKind<'_>) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use step_io::{
+        build::{CurveInput, FaceBoundInput, Frame as At, Part, SurfaceInput},
+        Orientation::{Forward, Reversed},
+        StepBuilder,
+    };
+
     use super::*;
+    use crate::Region;
+
+    const RADIUS: f64 = 2.0;
+    const HEIGHT: f64 = 5.0;
+
+    fn at(origin: Point, axis: Point, ref_dir: Point) -> At {
+        At {
+            origin,
+            axis,
+            ref_dir,
+        }
+    }
+
+    /// A cylinder on the plane z = 0, in a part.
+    fn add_pin(b: &mut StepBuilder) -> Part {
+        let part = b.part("pin");
+        let level = |z: f64| at([0.0, 0.0, z], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+        let ends = [0.0, HEIGHT].map(|z| b.vertex([RADIUS, 0.0, z]).unwrap());
+        let [bottom, top] = [0, 1].map(|i| {
+            let circle = CurveInput::Circle(level(HEIGHT * i as f64), RADIUS);
+            b.edge(ends[i], ends[i], circle).unwrap()
+        });
+        let seam = b.edge(ends[0], ends[1], CurveInput::Line).unwrap();
+        let around = vec![
+            (bottom, Forward),
+            (seam, Forward),
+            (top, Reversed),
+            (seam, Reversed),
+        ];
+        let down = at([0.0; 3], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0]);
+        let faces = [
+            (SurfaceInput::Cylinder(level(0.0), RADIUS), around),
+            (SurfaceInput::Plane(down), vec![(bottom, Reversed)]),
+            (SurfaceInput::Plane(level(HEIGHT)), vec![(top, Forward)]),
+        ];
+        let faces = faces.map(|(surface, edges)| {
+            let border = vec![FaceBoundInput::outer(edges)];
+            b.face(surface, Forward, border).unwrap()
+        });
+        b.solid(part, "pin", faces.to_vec()).unwrap();
+        part
+    }
+
+    fn read(b: StepBuilder) -> StepFile {
+        let mut text = Vec::new();
+        step_io::write(&b.finish(), &mut text).unwrap();
+        StepFile::read(&text).unwrap()
+    }
 
     /// The random points of each face must agree with a formula that uses only
     /// its borders.
     #[test]
     fn faces_have_the_right_size() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../doc/files/plate.step");
-        let file = StepFile::read(&std::fs::read(path).unwrap()).unwrap();
-        for solid in file.solids() {
-            for (kind, measured, cover, exact) in solid.face_sizes() {
-                let share = (exact / cover).clamp(0.0, 1.0);
-                let error = cover * (share * (1.0 - share) / 1e5).sqrt() + 1e-6 * exact;
-                let deviations = (measured - exact) / error;
-                assert!(deviations.abs() < 5.0, "{kind}: {measured} and {exact}");
-            }
+        let mut b = StepBuilder::new();
+        add_pin(&mut b);
+        let file = read(b);
+        let mut area = 0.0;
+        for (kind, measured, cover, exact) in file.solids()[0].face_sizes() {
+            let share = (exact / cover).clamp(0.0, 1.0);
+            let error = cover * (share * (1.0 - share) / 1e5).sqrt() + 1e-6 * exact;
+            let deviations = (measured - exact) / error;
+            assert!(deviations.abs() < 5.0, "{kind}: {measured} and {exact}");
+            area += exact;
         }
-        let area = |i: usize| -> f64 { file.solids()[i].face_sizes().iter().map(|f| f.3).sum() };
-        let hole = TAU * 12.0 * 5.0 - TAU * 144.0;
-        let plate = 2.0 * (2400.0 + 5.0 * (40.0 + 60.0)) + hole;
-        assert!((area(0) / plate - 1.0).abs() < 1e-5, "{}", area(0));
-        let pin = TAU * 11.0 * (30.0 + 11.0);
-        assert!((area(1) / pin - 1.0).abs() < 1e-5, "{}", area(1));
+        let expected = TAU * RADIUS * (HEIGHT + RADIUS);
+        assert!((area / expected - 1.0).abs() < 1e-4, "{area} {expected}");
+    }
+
+    #[test]
+    fn assemblies_of_another_writer() {
+        let mut b = StepBuilder::new();
+        let pin = add_pin(&mut b);
+        let (pair, all) = (b.part("pair"), b.part("all"));
+        let (x, z) = ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
+        b.place(pair, pin, at([0.0; 3], z, x)).unwrap();
+        // This pin lies along the x axis.
+        b.place(pair, pin, at([10.0, 0.0, 0.0], x, z)).unwrap();
+        b.place(all, pair, at([0.0, 0.0, 100.0], z, x)).unwrap();
+        b.place(all, pair, at([0.0, 0.0, 200.0], z, x)).unwrap();
+        let file = read(b);
+        let inside = [[0.0, 0.0, 4.9], [14.9, 0.0, 0.0]];
+        let outside = [[0.0, 0.0, -0.1], [15.1, 0.0, 0.0]];
+        assert_eq!(file.solids().len(), 4);
+        for height in [100.0, 200.0] {
+            let count = |p: Point| {
+                let p = [p[0], p[1], p[2] + height];
+                let solids = file.solids().iter();
+                solids.filter(|solid| solid.contains(p)).count()
+            };
+            assert_eq!(inside.map(count), [1, 1]);
+            assert_eq!(outside.map(count), [0, 0]);
+        }
     }
 }

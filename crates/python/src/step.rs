@@ -38,8 +38,8 @@ impl StepFile {
         })
     }
 
-    /// The solids, in the order of the file. A part of an assembly comes at
-    /// its place, as many times as it is used.
+    /// All the solids. A part of an assembly comes at its place, as many times
+    /// as it is used. The order is always the same for the same file.
     #[getter]
     fn solids(&self, py: Python<'_>) -> Vec<Py<CadSolid>> {
         self.solids

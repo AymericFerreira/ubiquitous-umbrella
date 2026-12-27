@@ -10,7 +10,7 @@ use ubiquitous_umbrella::{
     CadSolid, Combined, Cone, Cuboid, Cylinder, Formula, Region, Shape, Sphere, StepError,
     StepFile, Torus,
 };
-use writer::{axes, Curve, Loop, Point, Pose, Surface, Writer};
+use writer::{axes, Axes, Curve, Loop, Point, Pose, Surface, Writer};
 
 const N: usize = 100_000;
 
@@ -273,17 +273,24 @@ fn parts_come_at_their_places() {
 fn copies_count_and_drawings_do_not() {
     let start = axes([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
     let away = axes([5.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
-    let read = |copies: usize, drawings: usize| {
+    let read = |to: &[Axes], drawings: usize, both: bool| {
         let mut w = Writer::new(0);
         let faces = solids::cuboid(&mut w, [0.0; 3], [1.0; 3], None);
         let solid = w.solid("", &faces, &[]);
         let part = w.part(&[solid]);
-        if copies > 0 {
-            let copies: Vec<_> = [start, away][..copies]
-                .iter()
-                .map(|to| w.copy(&part, start, *to))
-                .collect();
-            w.part(&copies);
+        if !to.is_empty() {
+            let copies: Vec<_> = to.iter().map(|to| w.copy(&part, start, *to)).collect();
+            let group = w.part(&copies);
+            if both {
+                // The products tell the places again. The group moves by 100.
+                for to in to {
+                    w.put(&part, &group, start, *to);
+                }
+                let item = w.axes(start);
+                let all = w.part(&[item]);
+                let far = axes([100.0, 0.0, 0.0], start.z, start.x);
+                w.put(&group, &all, start, far);
+            }
         }
         for i in 0..drawings {
             let shown = w.copy(&part, start, away);
@@ -293,10 +300,11 @@ fn copies_count_and_drawings_do_not() {
         let lows = file.solids().iter().map(|s| s.bounds()[0][0].round());
         lows.collect::<Vec<_>>()
     };
-    assert_eq!(read(0, 0), [0.0]);
-    assert_eq!(read(0, 2), [0.0]);
-    let found = read(2, 2);
-    assert!(found.contains(&5.0) && found.contains(&0.0), "{found:?}");
+    assert_eq!(read(&[], 0, false), [0.0]);
+    assert_eq!(read(&[], 2, false), [0.0]);
+    assert_eq!(read(&[away], 2, false), [5.0]);
+    assert_eq!(read(&[start, away], 2, false), [0.0, 5.0]);
+    assert_eq!(read(&[start, away], 0, true), [100.0, 105.0]);
 }
 
 /// The hashes were made once, like in `same_bits.rs`. Changing one changes
