@@ -17,8 +17,13 @@ With this project, I want to give an easy tool for many shapes, and the math to 
 
 ### Install
 
-The package is not on PyPI yet, so you build it from source.
-You need Python 3.10 or newer, [uv](https://docs.astral.sh/uv/), and [Rust](https://rustup.rs/) 1.88 or newer.
+You need Python 3.10 or newer:
+
+```bash
+pip install ubiquitous-umbrella
+```
+
+To build it from source, you also need [uv](https://docs.astral.sh/uv/) and [Rust](https://rustup.rs/) 1.88 or newer:
 
 ```bash
 git clone https://github.com/AymericFerreira/ubiquitous-umbrella
@@ -109,12 +114,8 @@ The [uniformity](doc/Uniformity.md#check-any-function) lesson explains how it wo
 
 ### Use it in Rust
 
-The crate is not on crates.io yet.
-Add it from GitHub in your `Cargo.toml`:
-
-```toml
-[dependencies]
-ubiquitous-umbrella = { git = "https://github.com/AymericFerreira/ubiquitous-umbrella" }
+```bash
+cargo add ubiquitous-umbrella
 ```
 
 ```rust
