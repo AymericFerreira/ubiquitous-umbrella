@@ -18,6 +18,7 @@ from ._core import (
     Triangle,
     Triangle3D,
 )
+from ._check import Region, Report, check
 
 # Type checkers read this as true. Importing it from typing would cost time.
 TYPE_CHECKING = False
@@ -37,11 +38,14 @@ __all__ = [
     "Mesh",
     "Polygon",
     "Rectangle",
+    "Region",
+    "Report",
     "Sphere",
     "Tetrahedron",
     "Torus",
     "Triangle",
     "Triangle3D",
+    "check",
     "plot",
 ]
 

@@ -83,6 +83,53 @@ fn read_faces(faces: &Bound<'_, PyAny>) -> PyResult<Vec<Vec<usize>>> {
     })
 }
 
+/// The numbers of a report: verdict, p-value, misplaced share, smallest share
+/// that can be seen, then the place and the density of the crowded and the
+/// empty region.
+type Report = (
+    &'static str,
+    f64,
+    f64,
+    f64,
+    (Vec<f64>, f64),
+    (Vec<f64>, f64),
+);
+
+/// Compares points with uniform points of the shape.
+fn check<const D: usize>(
+    py: Python<'_>,
+    shape: &impl Shape<D>,
+    points: &Bound<'_, PyAny>,
+    surface: bool,
+) -> PyResult<Report> {
+    let points = read_vertices::<D>(points, "points")?;
+    let part = if surface {
+        core::Part::Surface
+    } else {
+        shape.check_interior().map_err(value_error)?;
+        core::Part::Interior
+    };
+    let pool = crate::pool::current()?;
+    let report = py
+        .detach(|| pool.install(|| core::check_points(shape, part, &points)))
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let verdict = match report.verdict {
+        core::Verdict::Uniform => "uniform",
+        core::Verdict::TooEven => "too even",
+        core::Verdict::Repeated => "repeated",
+        core::Verdict::NotUniform => "not uniform",
+    };
+    let region = |region: core::Region<D>| (region.place.to_vec(), region.times);
+    Ok((
+        verdict,
+        report.p_value,
+        report.misplaced,
+        report.smallest_seen,
+        region(report.crowded),
+        region(report.empty),
+    ))
+}
+
 /// Defines a Python class for a shape. Only the constructor is different.
 macro_rules! shape_class {
     ($(#[$doc:meta])* $name:ident { $($constructor:tt)* }) => {
@@ -115,6 +162,16 @@ macro_rules! shape_class {
                 seed: Option<u64>,
             ) -> PyResult<Bound<'py, PyArray2<f64>>> {
                 sample(py, n, seed, |out, seed| self.0.fill_surface(out, seed))
+            }
+
+            /// The Python function `check` uses this.
+            fn _check(
+                &self,
+                py: Python<'_>,
+                points: &Bound<'_, PyAny>,
+                surface: bool,
+            ) -> PyResult<Report> {
+                check(py, &self.0, points, surface)
             }
         }
     };

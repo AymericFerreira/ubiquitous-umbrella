@@ -99,6 +99,58 @@ x, y = Disk(radius=2.5).sample_interior(100_000, seed=42).T
 print(stats.kstest((x**2 + y**2) / 2.5**2, "uniform").pvalue > 0.001)  # True
 ```
 
+## Check any function
+
+The package can do this work for you, for all the shapes.
+Give your sampling function to `check`, with the shape that it should fill:
+
+```python
+import numpy as np
+from ubiquitous_umbrella import Sphere, check
+
+rng = np.random.default_rng(42)
+
+
+def directions(n):
+    around = rng.uniform(0, 2 * np.pi, n)
+    from_pole = rng.uniform(0, np.pi, n)  # wrong
+    ring = np.sin(from_pole)
+    return np.column_stack([ring * np.cos(around), ring * np.sin(around), np.cos(from_pole)])
+
+
+report = check(directions, Sphere(), "surface")
+print(report.verdict)  # not uniform
+print(round(report.misplaced, 1))  # 0.2
+print(report)
+```
+
+The last line says how many points are in the wrong place, and where the crowded and the empty regions are.
+
+- The function can take the number of points, or give one point at each call.
+- You can also give an array of points, for example from a file: `check(np.loadtxt("points.csv", delimiter=","), ...)`.
+  So the code to check can be in any language.
+- The shape must have the same sizes and the same center as your points.
+- For directions, use `Sphere()` with `"surface"`.
+- For random rotations, turn one fixed arrow with each rotation, and check the directions that you get.
+  Try more than one arrow: a wrong method can look right for one of them.
+
+`check` does not use the numbers of the table below.
+It makes points with the package, and compares the two sets of points in two ways:
+
+- It cuts the space into cells that should get the same number of points, and uses the chi-square test on the counts.
+- It measures all the points along many directions, and from the center.
+  Then it uses the KS test on these numbers.
+
+It refuses a right function about once in a million checks.
+It can miss small errors.
+With 100 000 points, it can miss an error over a large region that moves less than about 1% of them.
+It can also miss a very fine pattern, even a strong one, because the cells are larger than the pattern.
+
+A grid or a spiral of points gives the answer "too even".
+Such points cover the shape well, but they are not random.
+
+In Rust, the function is `check_points`.
+
 ## The numbers for other shapes
 
 | Shape | Numbers between 0 and 1 |
