@@ -285,6 +285,20 @@ impl Trim {
             .iter()
             .fold(1e-300f64, |max, p| max.max(p.whole()[axis].abs()));
         let limit = ROUNDING * size;
+        // Two places at the same height can be on both sides of a top. Add the
+        // middle, so that the top is between two lower places.
+        let mut fine = vec![run[0]];
+        for pair in run.windows(2) {
+            let [a, b] = [pair[0], pair[1]];
+            if (b.whole()[axis] - a.whole()[axis]).abs() <= limit {
+                let share = a.share + (b.share - a.share) / 2.0;
+                let middle = self.near(edge, share, &a);
+                let away = |p: &Place| (p.whole()[axis] - a.whole()[axis]).abs() > limit;
+                fine.extend(middle.filter(away));
+            }
+            fine.push(b);
+        }
+        let run = &fine;
         let mut all = vec![run[0]];
         for i in 1..run.len() {
             if i + 1 < run.len() {
@@ -479,22 +493,27 @@ impl Trim {
             let step = 1e-6 * sign / size;
             let left = [s - step * dt, t + step * ds * size_t];
             let right = [s + step * dt, t - step * ds * size_t];
-            let is_in_range = |[s, t]: [f64; 2]| {
-                (0.0..1.0).contains(&s) && self.range[1][0] < t && t < self.range[1][1]
-            };
-            if !is_in_range(left) || !is_in_range(right) {
+            let is_torus = self.surface.t_turns();
+            let [low, high] = self.range[1];
+            let is_in_range = |t: f64| is_torus || (low < t && t < high);
+            if !is_in_range(left[1]) || !is_in_range(right[1]) {
                 continue;
             }
+            let around = |v: f64| v - v.floor();
+            let [left, right] =
+                [left, right].map(|[s, t]| [around(s), if is_torus { around(t) } else { t }]);
             match (self.contains(left), self.contains(right)) {
                 (true, false) => yes += size,
                 (false, true) => no += size,
                 _ => {}
             }
         }
-        // Without a change, `top_is_inside` is false, so "yes" agrees.
-        self.top_is_inside = no > yes;
         let (most, least) = (f64::max(yes, no), f64::min(yes, no));
-        if most > 0.0 && least < 0.1 * most {
+        // Until now `top_is_inside` is false, so "yes" agrees with it. A border
+        // with the face on both sides ends nothing: then it is a whole sphere
+        // or a whole torus.
+        self.top_is_inside = no > yes || most == 0.0;
+        if least <= 0.1 * most {
             Ok(())
         } else {
             Err(TrimError::Unclear)
@@ -627,9 +646,13 @@ impl Trim {
             size += if piece.is_forward { -sum } else { sum };
         }
         let [low, high] = self.range[1];
-        let step = 1e-9 * (high - low);
-        size + self.share_at(high - step) * self.below(high)
-            - self.share_at(low + step) * self.below(low)
+        // The top itself has no border. A border can be at the bottom.
+        let bottom = if self.surface.t_turns() {
+            low
+        } else {
+            low + 1e-9 * (high - low)
+        };
+        size + self.share_at(high) * self.below(high) - self.share_at(bottom) * self.below(low)
     }
 
     /// The share of the drawing that is inside, at the top or at the bottom.

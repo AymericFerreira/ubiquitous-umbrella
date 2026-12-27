@@ -191,8 +191,10 @@ fn placed_solids<'m>(
 fn is_in_shape(model: &StepModel, links: &step_io::RefGraph, key: m::EntityKey) -> bool {
     links.referrers(key).iter().any(|user| match user {
         m::EntityKey::ComplexEntity(id) => {
-            let mut parts = model[*id].parts.iter();
-            parts.any(|part| matches!(part, m::PartialEntity::ShapeRepresentation { .. }))
+            let parts = &model[*id].parts;
+            let is_drawing = |p| matches!(p, &m::PartialEntity::DraughtingModel { .. });
+            let is_shape = |p| matches!(p, &m::PartialEntity::ShapeRepresentation { .. });
+            parts.iter().any(is_shape) && !parts.iter().any(is_drawing)
         }
         _ => user
             .keyword()

@@ -33,6 +33,8 @@ const DIRECTIONS: usize = 24;
 /// [`TEST_LINES`].
 const GOOD_LINES: usize = 243;
 const TEST_LINES: usize = 256;
+/// How many patches to look at, to find the start of one line.
+const PLACES: usize = 50;
 
 /// A part of a surface, inside some borders.
 #[derive(Debug)]
@@ -293,12 +295,15 @@ fn turned_out(mut shell: Vec<Face>, is_outer: bool) -> Result<Vec<Face>, StepErr
     let lines: Vec<Option<bool>> = (0..TEST_LINES)
         .into_par_iter()
         .map(|i| {
-            // Lines through the middle of the patches: all of them cross the
-            // shell, except where a border is.
-            let patch = &patches[i * patches.len() / TEST_LINES];
-            let surface = &shell[patch.face as usize].surface;
-            let middle = patch.place.map(|[a, b]| a + (b - a) * 0.51);
-            let p = surface.frame.to_global(surface.at(middle));
+            // Lines through places on the faces: all of them cross the shell.
+            let p = (0..PLACES).find_map(|k| {
+                let patch = &patches[(i * patches.len() / TEST_LINES + k) % patches.len()];
+                let face = &shell[patch.face as usize];
+                let share = 0.3 + 0.07 * (k % 7) as f64;
+                let place = patch.place.map(|[a, b]| a + (b - a) * share);
+                let is_inside = patch.pieces.is_none() || face.trim.contains(place);
+                is_inside.then(|| face.surface.frame.to_global(face.surface.at(place)))
+            })?;
             let found = crossings(shell.iter(), p, direction(i), [-reach, reach]);
             let ends = [found.first()?, found.last()?];
             let is_good = is_in_turn(&found) && ends[0].goes_out != ends[1].goes_out;
@@ -307,9 +312,8 @@ fn turned_out(mut shell: Vec<Face>, is_outer: bool) -> Result<Vec<Face>, StepErr
         .collect();
     let out = lines.iter().filter(|line| **line == Some(true)).count();
     let into = lines.iter().filter(|line| **line == Some(false)).count();
-    let missed = lines.len() - out - into;
-    // A line can also miss the shell, near a border.
-    if out.max(into) < GOOD_LINES - missed.min(TEST_LINES - GOOD_LINES) {
+    // A line can pass between two faces, near a border.
+    if out.max(into) < GOOD_LINES {
         return Err(StepError::NotClosed);
     }
     if (out > into) != is_outer {
