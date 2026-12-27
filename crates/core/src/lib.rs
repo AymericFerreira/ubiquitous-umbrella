@@ -34,6 +34,8 @@ mod repair;
 mod shape;
 mod solid;
 mod sphere;
+#[cfg(feature = "step")]
+mod step;
 mod tetrahedron;
 mod torus;
 mod tree;
@@ -57,6 +59,8 @@ pub use region::Region;
 pub use repair::MeshOptions;
 pub use shape::{Shape, ShapeError, BLOCK};
 pub use sphere::Sphere;
+#[cfg(feature = "step")]
+pub use step::{CadSolid, StepError, StepFile};
 pub use tetrahedron::Tetrahedron;
 pub use torus::Torus;
 pub use triangle::Triangle;

@@ -48,15 +48,15 @@ pub trait Region<const D: usize>: Shape<D> + Debug + Send {
     /// Returns the lowest and the highest corner of a box around the shape.
     ///
     /// It is the smallest box with sides along the axes. Only for a
-    /// [`Combined`] shape and a [`Formula`](crate::Formula), the box can be
-    /// larger than needed.
+    /// [`Combined`] shape, a [`Formula`](crate::Formula) and a solid of a STEP
+    /// file, the box can be larger than needed.
     fn bounds(&self) -> [[f64; D]; 2];
 
     /// Returns the size of the interior: an area in 2D, and a volume in 3D.
     ///
     /// It is `None` when no exact size is known. This is the case for a
-    /// [`Combined`] shape, for a [`Formula`](crate::Formula), and for most of
-    /// the [`Mesh`](crate::Mesh)es that have an interior. It is known for a mesh from
+    /// [`Combined`] shape, for a [`Formula`](crate::Formula), for a solid of a
+    /// STEP file, and for most of the [`Mesh`](crate::Mesh)es that have an interior. It is known for a mesh from
     /// [`Mesh::convex_hull`](crate::Mesh::convex_hull), for most thin ones, and
     /// for one that boxes can fill exactly. See
     /// [`Region::interior_size_bounds`] for the others.
@@ -74,7 +74,7 @@ pub trait Region<const D: usize>: Shape<D> + Debug + Send {
     /// Returns the size of the surface: a length in 2D, and an area in 3D.
     ///
     /// It is `None` for a [`Combined`] shape, for a
-    /// [`Formula`](crate::Formula), and for a [`Mesh`](crate::Mesh) with faces
+    /// [`Formula`](crate::Formula), for a solid of a STEP file, and for a [`Mesh`](crate::Mesh) with faces
     /// that are partly hidden inside another part.
     fn surface_size(&self) -> Option<f64>;
 

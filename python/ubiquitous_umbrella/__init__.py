@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ._core import (
+    CadSolid,
     Capsule,
     Combined2D,
     Combined3D,
@@ -16,6 +17,7 @@ from ._core import (
     Polygon,
     Rectangle,
     Sphere,
+    StepFile,
     Tetrahedron,
     Torus,
     Triangle,
@@ -32,6 +34,7 @@ if TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
 __all__ = [
+    "CadSolid",
     "Capsule",
     "Combined2D",
     "Combined3D",
@@ -47,6 +50,7 @@ __all__ = [
     "Rectangle",
     "Report",
     "Sphere",
+    "StepFile",
     "Tetrahedron",
     "Torus",
     "Triangle",

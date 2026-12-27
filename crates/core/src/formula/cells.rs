@@ -137,7 +137,7 @@ impl<T> Eq for Waiting<T> {}
 /// Picks a part by its size. It gives the same part as [`crate::flat::pick`],
 /// but a table tells where to start, and this is faster for many parts.
 #[derive(Debug)]
-pub(super) struct Picker {
+pub(crate) struct Picker {
     limits: Vec<f64>,
     /// The first part to look at, for equal steps of the random number.
     starts: Vec<u32>,
