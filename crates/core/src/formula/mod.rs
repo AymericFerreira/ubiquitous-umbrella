@@ -17,7 +17,8 @@ use crate::{
     Region, Shape, Uniform,
 };
 use bounds::Judge;
-use cells::{Cell, Cover, Effort, Forms, Picker};
+pub(crate) use cells::Picker;
+use cells::{Cell, Cover, Effort, Forms};
 pub use error::FormulaError;
 use steps::Steps;
 use surface::{Patch, Surface};

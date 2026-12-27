@@ -11,3 +11,9 @@ repository.workspace = true
 rand_chacha = { version = "0.10", default-features = false, features = ["std"] }
 rayon = "1"
 robust = "1.2"
+# It is young and its interface still changes, so the version is fixed.
+step-io = { version = "=0.4.0", optional = true }
+
+[features]
+# Reads shapes from STEP files.
+step = ["dep:step-io"]
