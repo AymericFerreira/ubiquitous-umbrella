@@ -73,8 +73,8 @@ def average(
 
     ``reached`` is false in the answer when this was not possible. Either the
     search needed more than ``most_evaluations``, or more of them would not help.
-    This happens on the surface of combined shapes and formulas, for very small
-    errors.
+    On the surface of combined shapes and formulas, this happens for errors
+    near 0.1%. On other shapes, it happens for errors near 0.0001%.
     """
     if where not in ("interior", "surface"):
         raise ValueError('where must be "interior" or "surface"')

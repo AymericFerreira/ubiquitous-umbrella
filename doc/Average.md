@@ -170,7 +170,7 @@ We add 3 times this error to the bar.
 
 The free points have an error too, and we add it as well.
 
-We tested the bar on 9,432 runs with a known answer: smooth functions, bends and jumps, on 14 shapes.
+We tested the bar on 9432 runs with a known answer: smooth functions, bends and jumps, on 14 shapes.
 It was wrong in 6 of them.
 
 If the error bar is too large, the number of points doubles, and all starts again.
@@ -180,14 +180,16 @@ The old points are kept.
 
 - **Jumps.**
   A polynomial cannot copy a function that jumps from 0 to 1.
-  The answer is still right, but it needs many more points.
+  The answer is still right, but it needs many more points: 100 000 or more for 0.1%.
 - **The surface of a [combined shape](Combine.md) or of a [formula](Formula.md).**
   These points are not even yet, so the average of the polynomial needs many free points.
-  This takes up to 10 seconds, even when your function is fast.
-  A very thin shape made with `-` can take longer.
-- **Tiny errors.**
-  Below one part in a million, the free points are not precise enough.
-  Then `reached` is `False`, and more evaluations would not help.
+  This can take 10 seconds, even when your function is fast.
+  A very thin shape made with `-` can take 20 seconds or more.
+- **Small errors.**
+  The free points limit the error too.
+  On the surface of a combined shape or of a formula, this limit is often near 0.1%.
+  On the other shapes, it is near one part in a million, and an error close to it takes some seconds.
+  Below the limit, `reached` is `False`, and more evaluations would not help.
 
 ## Next
 
