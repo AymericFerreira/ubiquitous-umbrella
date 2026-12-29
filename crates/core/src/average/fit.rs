@@ -7,8 +7,9 @@ use super::{basis::Basis, dot};
 /// Only this many points of each set are used to choose a polynomial. More
 /// would take long, and would not make it much better.
 const MOST_POINTS: usize = 1024;
-/// Keeps the equations solvable, as a share of the number of points.
-const SMALL: f64 = 1e-13;
+/// The points show a function of the basis when the part of it that is new to
+/// them is at least this share of what it is over the whole shape.
+const SEEN: f64 = 0.1;
 
 /// What must be known about the points and the values of a set.
 #[derive(Clone)]
@@ -72,6 +73,17 @@ impl Fit {
         self.values += values.iter().sum::<f64>();
     }
 
+    /// The sums of the functions of the basis over all the points.
+    pub(crate) fn sums(&self) -> &[f64] {
+        &self.sums
+    }
+
+    /// The means of the values and of their squares, at the first points.
+    pub(crate) fn means(&self) -> [f64; 2] {
+        // The first function of the basis is always 1.
+        [self.with_value[0], self.squares].map(|sum| sum / self.fitted as f64)
+    }
+
     /// The mean of the function minus a polynomial, over all the points.
     pub(crate) fn mean_left(&self, factors: &[f64]) -> f64 {
         (self.values - dot(factors, &self.sums)) / self.points as f64
@@ -87,6 +99,10 @@ impl Fit {
     }
 }
 
+/// For each degree, the sum of the squares of what the polynomial of a set
+/// leaves, and its factors.
+type Candidates = Vec<(f64, Vec<f64>)>;
+
 /// The polynomials for all the sets.
 #[derive(Default)]
 pub(crate) struct Polynomials {
@@ -94,6 +110,9 @@ pub(crate) struct Polynomials {
     pub(crate) factors: Vec<Vec<f64>>,
     /// The mean over the shape of the square of what they leave, about.
     pub(crate) left: f64,
+    /// Tells which functions of the basis were used. The points do not show the
+    /// other ones.
+    pub(crate) is_seen: Vec<bool>,
 }
 
 /// For each set, finds the best polynomial for all the other sets. All the sets
@@ -104,7 +123,7 @@ pub(crate) struct Polynomials {
 /// over the whole shape. In a corner where no point fell, they can be far from
 /// the function. The first part does not see this, but the second one does.
 pub(crate) fn fit_others(fits: &[Fit], by_degree: &[usize]) -> Polynomials {
-    let candidates: Vec<Vec<(f64, Vec<f64>)>> = (0..fits.len())
+    let (candidates, seen): (Vec<Candidates>, Vec<Vec<bool>>) = (0..fits.len())
         .into_par_iter()
         .map(|set| {
             let others = || fits.iter().enumerate().filter(move |(i, _)| *i != set);
@@ -121,21 +140,22 @@ pub(crate) fn fit_others(fits: &[Fit], by_degree: &[usize]) -> Polynomials {
                     .zip(&fit.with_value)
                     .for_each(|(s, v)| *s += v);
             }
-            for (i, row) in matrix.iter_mut().enumerate() {
-                row[i] += SMALL * points as f64;
+            let is_seen = cholesky(&mut matrix, SEEN * points as f64);
+            for (value, _) in right.iter_mut().zip(&is_seen).filter(|(_, seen)| !**seen) {
+                *value = 0.0;
             }
-            let solved = cholesky(&mut matrix);
-            forward(&matrix[..solved], &mut right);
+            forward(&matrix, &mut right);
             // The first rows are also the solution for a smaller degree.
-            by_degree
+            let candidates = by_degree
                 .iter()
                 .map(|terms| {
-                    let factors = backward(&matrix, &right[..(*terms).min(solved)]);
+                    let factors = backward(&matrix, &right[..*terms]);
                     (fits[set].squares_left(&factors), factors)
                 })
-                .collect()
+                .collect();
+            (candidates, is_seen)
         })
-        .collect();
+        .unzip();
     let points: usize = fits.iter().map(|fit| fit.fitted).sum();
     let left = |degree: usize| {
         let squares: f64 = candidates.iter().map(|set| set[degree].0).sum();
@@ -155,6 +175,9 @@ pub(crate) fn fit_others(fits: &[Fit], by_degree: &[usize]) -> Polynomials {
             .map(|mut set| set.swap_remove(best).1)
             .collect(),
         left,
+        is_seen: (0..seen[0].len())
+            .map(|term| seen.iter().all(|set| set[term]))
+            .collect(),
     }
 }
 
@@ -176,22 +199,34 @@ fn difference(polynomials: &[&[f64]]) -> f64 {
     squares * (n - 1.0) / n
 }
 
-/// Splits a symmetric matrix into a triangle times itself, in place. Returns
-/// how many rows could be done.
-fn cholesky(matrix: &mut [Vec<f64>]) -> usize {
+/// Splits a symmetric matrix into a triangle times itself, in place. A row with
+/// a smaller number than `least` left is not used: its factor will be 0.
+///
+/// Such a row is a function that the points do not show. On a thin sheet for
+/// example, there can be no point on one of the thin sides. A factor for it would
+/// only be a guess. Returns which rows are used.
+fn cholesky(matrix: &mut [Vec<f64>], least: f64) -> Vec<bool> {
+    let mut is_used = vec![true; matrix.len()];
     for i in 0..matrix.len() {
         let (before, rest) = matrix.split_at_mut(i);
         let row = &mut rest[0];
         for (j, other) in before.iter().enumerate() {
-            row[j] = (row[j] - dot(&row[..j], &other[..j])) / other[j];
+            row[j] = if is_used[j] {
+                (row[j] - dot(&row[..j], &other[..j])) / other[j]
+            } else {
+                0.0
+            };
         }
         let left = row[i] - dot(&row[..i], &row[..i]);
-        if left.is_nan() || left <= 0.0 {
-            return i;
+        is_used[i] = left > least;
+        if is_used[i] {
+            row[i] = left.sqrt();
+        } else {
+            row.fill(0.0);
+            row[i] = 1.0;
         }
-        row[i] = left.sqrt();
     }
-    matrix.len()
+    is_used
 }
 
 fn forward(triangle: &[Vec<f64>], right: &mut [f64]) {

@@ -38,7 +38,7 @@ const MOST_FREE: usize = 1 << 21;
 const FREE_PART: usize = 1 << 19;
 /// A polynomial is fitted to at least this many values for each of its terms.
 const VALUES_PER_TERM: usize = 2;
-/// The bar joins three errors. These numbers were chosen from many functions
+/// The bar joins four errors. These numbers were chosen from many functions
 /// with a known average. See `Search::answers`.
 ///
 /// The first one is this many times the standard error of the mean of the sets.
@@ -55,6 +55,15 @@ const FEW: f64 = 1024.0;
 /// The third one is the weight of this many of the free points of a set. When a
 /// shape has several parts, the number of points in each part is a whole number.
 const FREE_STEP: f64 = 2.0;
+/// The fourth one is for a part of the shape without points, such as the thin
+/// side of a sheet. There, the function can be this many times its usual spread
+/// away from the polynomial.
+const UNSEEN: f64 = 2.0;
+/// The functions of the basis up to this degree tell which parts have no points.
+/// This is enough to tell apart the sides of a box.
+const LOW_DEGREE: usize = 4;
+/// The points to make a basis. Some of them must be on the thin sides.
+const BASIS_POINTS: usize = 2048;
 /// A stream of the seed that nothing else uses.
 const STREAM: u64 = 3 << 61;
 
@@ -344,7 +353,7 @@ impl<'a, const D: usize, S: Shape<D> + ?Sized> Search<'a, D, S> {
         if self.basis.as_ref().is_none_or(|b| b.degree() < degree) {
             // These free points are used for nothing else. So the averages
             // of the basis stay independent of the basis.
-            let points = self.sample(4 * terms.clamp(256, basis::MOST_TERMS), self.basis_seed);
+            let points = self.sample(BASIS_POINTS, self.basis_seed);
             let basis = Basis::new(&points, degree);
             self.fits = vec![Fit::new(basis.len()); SETS];
             self.basis = Some(basis);
@@ -390,6 +399,7 @@ impl<'a, const D: usize, S: Shape<D> + ?Sized> Search<'a, D, S> {
         let Polynomials {
             factors: fitted,
             left,
+            is_seen,
         } = &self.polynomials;
         let answer = |set: usize| {
             let (fit, factors) = (&self.fits[set], &fitted[set]);
@@ -401,15 +411,42 @@ impl<'a, const D: usize, S: Shape<D> + ?Sized> Search<'a, D, S> {
         let (value, spread) = mean_and_error(&answers);
         let evaluations = self.fits.iter().map(Fit::points).sum::<usize>() as f64;
         let as_random = (left / evaluations * (FEW / evaluations).min(1.0)).sqrt();
+        let unseen = UNSEEN * self.unseen(basis, is_seen);
         // The first function of the basis is constant. The squares of the other
         // factors give how much the polynomial changes over the shape.
         let changes = fitted[0].iter().skip(1).map(|f| f * f).sum::<f64>().sqrt();
         let free_step = FREE_STEP * changes / free as f64;
         Answers {
             value,
-            error: (SPREAD * spread).hypot(LEFT * as_random).hypot(free_step),
+            error: (SPREAD * spread)
+                .hypot(LEFT * as_random)
+                .hypot(unseen)
+                .hypot(free_step),
             free_error: (SPREAD * mean_and_error(&free_parts).1).hypot(free_step),
         }
+    }
+
+    /// The error from the parts of the shape without points, if the function is
+    /// away from the polynomial there by its usual spread.
+    ///
+    /// The mean of each function of the basis is 0 over the shape. Over the
+    /// points it is not, and this tells how much a part is missing.
+    fn unseen(&self, basis: &Basis<D>, is_seen: &[bool]) -> f64 {
+        let low = basis.terms_by_degree()[LOW_DEGREE.min(basis.degree())];
+        let points: usize = self.fits.iter().map(Fit::points).sum();
+        let squares: f64 = (0..low)
+            .filter(|term| !is_seen[*term])
+            .map(|term| {
+                let sum: f64 = self.fits.iter().map(|fit| fit.sums()[term]).sum();
+                let mean = sum / points as f64;
+                mean * mean * basis.shares()[term]
+            })
+            .sum();
+        let means = self.fits.iter().map(Fit::means);
+        let [mean, square] = means.fold([0.0; 2], |[a, b], [mean, square]| {
+            [a + mean / SETS as f64, b + square / SETS as f64]
+        });
+        (squares * (square - mean * mean).max(0.0)).sqrt()
     }
 }
 

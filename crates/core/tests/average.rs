@@ -9,7 +9,7 @@ use std::{
 use rayon::prelude::*;
 use ubiquitous_umbrella::{
     average, average_many, Average, AverageError, Combined, Cuboid, Cylinder, Disk, Goal, Mesh,
-    Part, Polygon, Shape, ShapeError, Sphere, Torus, Triangle, Triangle3D,
+    Part, Polygon, Rectangle, Shape, ShapeError, Sphere, Torus, Triangle, Triangle3D,
 };
 
 const GOAL: Goal = Goal {
@@ -134,6 +134,18 @@ fn the_error_bar_holds_in_corners() {
     let exact = ((a * b + a * c) * 1f64.sinh() + b * c * 1f64.cosh()) / (a * b + a * c + b * c);
     let wrong = wrong_bars(1e-4, &|goal| {
         let answer = average(&plank, Part::Surface, goal, |[x, _, _]| x.exp());
+        (answer.unwrap(), exact)
+    });
+    assert!(wrong <= 2, "{wrong} of 150 error bars are wrong");
+
+    // A thin sheet. Often there is no point at all on one of its thin sides.
+    let thin = 0.03;
+    let sheet = Rectangle::new([thin, 1.0], [0.0; 2]).unwrap();
+    let across = |[x, _]: [f64; 2]| (2.0 * (x / thin + 0.5)).exp();
+    let e2 = 2f64.exp();
+    let exact = (thin * (e2 - 1.0) + 1.0 + e2) / (2.0 * thin + 2.0);
+    let wrong = wrong_bars(1e-2, &|goal| {
+        let answer = average(&sheet, Part::Surface, goal, across);
         (answer.unwrap(), exact)
     });
     assert!(wrong <= 2, "{wrong} of 150 error bars are wrong");

@@ -92,6 +92,7 @@ If no point is on the peak, nothing tells that there is one.
 The answer is then wrong, and the error bar does not know.
 
 No method can avoid this.
+The same is true for a function that goes to infinity somewhere, such as $1/r^2$ near $r = 0$.
 But you can know the size of what you can miss.
 `smallest_detail` in the answer is a share of the shape.
 A detail smaller than this can be missed.
@@ -168,10 +169,14 @@ So we also measure two things:
 Together, they tell how large the error would be with random points.
 We add 3 times this error to the bar.
 
+A whole part of the shape can also have no point, such as the thin side of a sheet.
+The free points show this part, so we know that it is missing.
+Then the polynomial does not guess there, and the bar gets larger.
+
 The free points have an error too, and we add it as well.
 
-We tested the bar on 9432 runs with a known answer: smooth functions, bends and jumps, on 14 shapes.
-It was wrong in 6 of them.
+We tested the bar on 12 360 runs with a known answer: smooth functions, bends and jumps, on 14 kinds of shapes and on 300 thin boxes and rectangles.
+It was wrong in 9 of them.
 
 If the error bar is too large, the number of points doubles, and all starts again.
 The old points are kept.

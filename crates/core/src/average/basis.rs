@@ -47,6 +47,9 @@ pub(crate) struct Basis<const D: usize> {
     functions: Vec<Vec<f64>>,
     /// For each degree, how many functions have at most this degree.
     by_degree: Vec<usize>,
+    /// For each function, about which share of the shape it is large on. It is
+    /// small for a function that only sees the thin side of a sheet.
+    shares: Vec<f64>,
 }
 
 impl<const D: usize> Basis<D> {
@@ -67,6 +70,7 @@ impl<const D: usize> Basis<D> {
             products,
             functions: Vec::new(),
             by_degree: Vec::new(),
+            shares: Vec::new(),
         };
         basis.make_functions(points);
         basis
@@ -111,6 +115,11 @@ impl<const D: usize> Basis<D> {
                     let factor = 1.0 / left.sqrt();
                     row.iter_mut().for_each(|v| *v *= factor);
                     function.iter_mut().for_each(|v| *v *= factor);
+                    // The mean of the square is 1. If the function is large on a
+                    // share s only, its square is 1/s there, and the mean of
+                    // the square of that is 1/s too.
+                    let fourth: f64 = row.iter().map(|v| v.powi(4)).sum();
+                    self.shares.push(1.0 / (n as f64 * fourth));
                     done.push(row);
                     self.functions.push(function);
                 }
@@ -141,6 +150,10 @@ impl<const D: usize> Basis<D> {
         } else {
             0.0
         }
+    }
+
+    pub(crate) fn shares(&self) -> &[f64] {
+        &self.shares
     }
 
     #[inline]
