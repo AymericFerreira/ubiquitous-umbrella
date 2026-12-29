@@ -1,6 +1,6 @@
 use ubiquitous_umbrella::{
-    Capsule, Cone, Cuboid, Cylinder, Disk, Ellipsoid, Polygon, Rectangle, Shape, Sphere,
-    Tetrahedron, Torus, Triangle, Triangle3D,
+    check_points, Capsule, Cone, Cuboid, Cylinder, Disk, Ellipsoid, Part, Polygon, Rectangle,
+    Shape, Sphere, Tetrahedron, Torus, Triangle, Triangle3D, Verdict,
 };
 
 /// The memory of a page has 32-bit addresses, so more points can never fit.
@@ -19,55 +19,78 @@ pub fn sample(
 ) -> Result<Vec<f64>, String> {
     let n = whole(n, MOST_POINTS, "the number of points")? as usize;
     let seed = whole(seed, LARGEST_SEED, "the seed")?;
+    with_shape(shape, parameters, Request { surface, n, seed })
+}
+
+/// Tells if points are uniform. `points` are packed coordinates.
+///
+/// The answer is a list of numbers: the verdict (0 is uniform, 1 is too even,
+/// 2 is repeated, 3 is not uniform), the p-value, the misplaced share, the
+/// smallest share that can be seen, then the place and the density of the
+/// crowded region, and the same for the empty region.
+pub fn check(
+    shape: &str,
+    parameters: &[f64],
+    surface: bool,
+    points: &[f64],
+) -> Result<Vec<f64>, String> {
+    with_shape(shape, parameters, Check { surface, points })
+}
+
+/// Work that needs a shape. The number of dimensions depends on the shape.
+trait Job {
+    fn run<const D: usize>(self, shape: impl Shape<D>) -> Result<Vec<f64>, String>;
+}
+
+fn with_shape(shape: &str, parameters: &[f64], job: impl Job) -> Result<Vec<f64>, String> {
     let p = parameters;
-    let request = Request { surface, n, seed };
     match shape {
         "disk" => {
             let [radius, x, y] = exactly(shape, p)?;
-            request.fill(Disk::new(radius, [x, y]))
+            run(job, Disk::new(radius, [x, y]))
         }
         "rectangle" => {
             let [w, h, x, y] = exactly(shape, p)?;
-            request.fill(Rectangle::new([w, h], [x, y]))
+            run(job, Rectangle::new([w, h], [x, y]))
         }
-        "triangle" => request.fill(Triangle::new(vertices(&exactly::<6>(shape, p)?))),
+        "triangle" => run(job, Triangle::new(vertices(&exactly::<6>(shape, p)?))),
         "polygon" => {
             let (pairs, rest) = p.as_chunks::<2>();
             if !rest.is_empty() {
                 return Err("polygon needs two numbers for each vertex".into());
             }
-            request.fill(Polygon::new(pairs))
+            run(job, Polygon::new(pairs))
         }
         "sphere" => {
             let [radius, x, y, z] = exactly(shape, p)?;
-            request.fill(Sphere::new(radius, [x, y, z]))
+            run(job, Sphere::new(radius, [x, y, z]))
         }
         "cuboid" => {
             let [a, b, c, x, y, z] = exactly(shape, p)?;
-            request.fill(Cuboid::new([a, b, c], [x, y, z]))
+            run(job, Cuboid::new([a, b, c], [x, y, z]))
         }
         "cylinder" => {
             let [radius, height, x, y, z] = exactly(shape, p)?;
-            request.fill(Cylinder::new(radius, height, [x, y, z]))
+            run(job, Cylinder::new(radius, height, [x, y, z]))
         }
         "cone" => {
             let [radius, height, x, y, z] = exactly(shape, p)?;
-            request.fill(Cone::new(radius, height, [x, y, z]))
+            run(job, Cone::new(radius, height, [x, y, z]))
         }
         "capsule" => {
             let [radius, height, x, y, z] = exactly(shape, p)?;
-            request.fill(Capsule::new(radius, height, [x, y, z]))
+            run(job, Capsule::new(radius, height, [x, y, z]))
         }
         "ellipsoid" => {
             let [a, b, c, x, y, z] = exactly(shape, p)?;
-            request.fill(Ellipsoid::new([a, b, c], [x, y, z]))
+            run(job, Ellipsoid::new([a, b, c], [x, y, z]))
         }
         "torus" => {
             let [major, minor, x, y, z] = exactly(shape, p)?;
-            request.fill(Torus::new(major, minor, [x, y, z]))
+            run(job, Torus::new(major, minor, [x, y, z]))
         }
-        "tetrahedron" => request.fill(Tetrahedron::new(vertices(&exactly::<12>(shape, p)?))),
-        "triangle3d" => request.fill(Triangle3D::new(vertices(&exactly::<9>(shape, p)?))),
+        "tetrahedron" => run(job, Tetrahedron::new(vertices(&exactly::<12>(shape, p)?))),
+        "triangle3d" => run(job, Triangle3D::new(vertices(&exactly::<9>(shape, p)?))),
         _ => Err(format!("there is no shape named {shape:?}")),
     }
 }
@@ -78,12 +101,8 @@ struct Request {
     seed: u64,
 }
 
-impl Request {
-    fn fill<const D: usize>(
-        &self,
-        shape: Result<impl Shape<D>, impl ToString>,
-    ) -> Result<Vec<f64>, String> {
-        let shape = shape.map_err(|e| e.to_string())?;
+impl Job for Request {
+    fn run<const D: usize>(self, shape: impl Shape<D>) -> Result<Vec<f64>, String> {
         let mut points = Vec::new();
         // A normal allocation stops the whole program when it fails.
         points
@@ -99,6 +118,50 @@ impl Request {
         }
         Ok(points.into_flattened())
     }
+}
+
+struct Check<'a> {
+    surface: bool,
+    points: &'a [f64],
+}
+
+impl Job for Check<'_> {
+    fn run<const D: usize>(self, shape: impl Shape<D>) -> Result<Vec<f64>, String> {
+        let (points, rest) = self.points.as_chunks::<D>();
+        if !rest.is_empty() {
+            return Err(format!("each point must have {D} coordinates"));
+        }
+        let part = if self.surface {
+            Part::Surface
+        } else {
+            Part::Interior
+        };
+        let report = check_points(&shape, part, points).map_err(|e| e.to_string())?;
+        let verdict = match report.verdict {
+            Verdict::Uniform => 0.0,
+            Verdict::TooEven => 1.0,
+            Verdict::Repeated => 2.0,
+            Verdict::NotUniform => 3.0,
+        };
+        let mut answer = vec![
+            verdict,
+            report.p_value,
+            report.misplaced,
+            report.smallest_seen,
+        ];
+        for region in [report.crowded, report.empty] {
+            answer.extend(region.place);
+            answer.push(region.times);
+        }
+        Ok(answer)
+    }
+}
+
+fn run<const D: usize>(
+    job: impl Job,
+    shape: Result<impl Shape<D>, impl ToString>,
+) -> Result<Vec<f64>, String> {
+    job.run(shape.map_err(|e| e.to_string())?)
 }
 
 fn whole(value: f64, largest: f64, name: &str) -> Result<u64, String> {

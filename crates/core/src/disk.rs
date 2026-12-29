@@ -1,8 +1,12 @@
+use std::f64::consts::{PI, TAU};
+
 use crate::{
+    batch,
     even::{self, Part},
     math::sin_cos_turn,
+    region::{box_at, check_distance, unit},
     shape::{check_center, check_radius},
-    Shape, ShapeError, Uniform,
+    Region, Shape, ShapeError, Uniform,
 };
 
 /// A disk in 2D. Its boundary is the circle.
@@ -17,6 +21,7 @@ impl Disk {
     pub fn new(radius: f64, center: [f64; 2]) -> Result<Self, ShapeError> {
         check_radius(radius)?;
         check_center(&center)?;
+        check_distance(&center, &[2.0 * radius; 2])?;
         Ok(Self { radius, center })
     }
 
@@ -30,25 +35,42 @@ impl Disk {
         self.center
     }
 
-    #[inline]
+    #[inline(always)]
     fn at(&self, r: f64, turn: f64) -> [f64; 2] {
         let (sin, cos) = sin_cos_turn(turn);
         [self.center[0] + r * cos, self.center[1] + r * sin]
     }
+
+    /// The area inside radius r grows like r², so r needs a square root.
+    /// Without it, too many points are near the center.
+    #[inline(always)]
+    fn inside(&self, [share, turn]: [f64; 2]) -> [f64; 2] {
+        self.at(self.radius * share.sqrt(), turn)
+    }
+
+    #[inline(always)]
+    fn on_surface(&self, [turn]: [f64; 1]) -> [f64; 2] {
+        self.at(self.radius, turn)
+    }
 }
 
 impl Shape<2> for Disk {
-    /// The area inside radius r grows like r², so r needs a square root.
-    /// Without it, too many points are near the center.
     #[inline]
     fn interior_point(&self, random: &mut Uniform) -> [f64; 2] {
-        let r = self.radius * random.unit().sqrt();
-        self.at(r, random.unit())
+        self.inside(random.units())
     }
 
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 2] {
-        self.at(self.radius, random.unit())
+        self.on_surface(random.units())
+    }
+
+    fn interior_points(&self, random: &mut Uniform, out: &mut [[f64; 2]]) {
+        batch::fill(self, random, out, Self::inside);
+    }
+
+    fn surface_points(&self, random: &mut Uniform, out: &mut [[f64; 2]]) {
+        batch::fill(self, random, out, Self::on_surface);
     }
 
     fn fill_interior_even(&self, out: &mut [[f64; 2]], seed: u64) {
@@ -61,5 +83,29 @@ impl Shape<2> for Disk {
         even::fill(out, seed, Part::Surface, |[u, _, _]| {
             self.at(self.radius, u)
         });
+    }
+}
+
+impl Region<2> for Disk {
+    fn contains(&self, p: [f64; 2]) -> bool {
+        let [x, y] = [0, 1].map(|i| (p[i] - self.center[i]) / self.radius);
+        x * x + y * y <= 1.0
+    }
+
+    fn bounds(&self) -> [[f64; 2]; 2] {
+        box_at(self.center, [self.radius; 2])
+    }
+
+    fn interior_size(&self) -> Option<f64> {
+        Some(PI * self.radius * self.radius)
+    }
+
+    fn surface_size(&self) -> Option<f64> {
+        Some(TAU * self.radius)
+    }
+
+    fn surface_candidate(&self, random: &mut Uniform) -> Option<([f64; 2], [f64; 2])> {
+        let p = self.surface_point(random);
+        Some((p, unit([0, 1].map(|i| p[i] - self.center[i]))))
     }
 }

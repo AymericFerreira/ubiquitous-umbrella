@@ -22,6 +22,7 @@ print(points.shape)  # (1024, 3)
 ```
 
 It works for every shape, inside and on the surface.
+Only the surface of a [combined shape](Combine.md) or of a [formula](Formula.md) still gives random points.
 
 ## When to use them
 

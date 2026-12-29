@@ -1,10 +1,15 @@
+use std::f64::consts::PI;
+
 use crate::{
+    batch::{self, Formula},
+    carlson::mean_factor,
     elliptic,
     even::{self, Part},
-    flat::to_limits,
+    flat::{dot, minus, to_limits},
     math::{cube_root, sin_cos_turn},
+    region::{box_at, check_distance, product, unit},
     shape::{check_center, check_radii},
-    Shape, ShapeError, Uniform,
+    Region, Shape, ShapeError, Uniform,
 };
 
 /// An ellipsoid in 3D, with its axes along x, y and z. Its interior is the
@@ -27,6 +32,7 @@ impl Ellipsoid {
     pub fn new(radii: [f64; 3], center: [f64; 3]) -> Result<Self, ShapeError> {
         check_radii(&radii)?;
         check_center(&center)?;
+        check_distance(&center, &radii.map(|r| 2.0 * r))?;
         let smallest = radii[0].min(radii[1]).min(radii[2]);
         let ratios = radii.map(|r| smallest / r);
         let squares = ratios.map(|r| r * r);
@@ -74,13 +80,22 @@ impl Ellipsoid {
         self.mean_square
     }
 
+    /// The surface if the area factor of `candidate` was 1 everywhere: the area
+    /// of the unit sphere, times the two largest radii.
+    fn largest_surface(&self) -> f64 {
+        let [a, b, c] = self.radii;
+        let middle = a.min(b).max(a.max(b).min(c));
+        4.0 * PI * middle * a.max(b).max(c)
+    }
+
     /// Stretches a point of the unit ball.
-    #[inline]
+    #[inline(always)]
     fn at(&self, unit: [f64; 3]) -> [f64; 3] {
         [0, 1, 2].map(|i| self.center[i] + self.radii[i] * unit[i])
     }
 
-    /// Makes a point of the unit sphere, and decides if it stays.
+    /// Makes a point, and decides if it stays: when the second result is more
+    /// than 0.
     ///
     /// Stretching multiplies a small area by a factor f. In proportion, it is
     /// √(x²a² + y²b² + z²c²), where a, b and c are the `ratios`. So the points
@@ -94,44 +109,59 @@ impl Ellipsoid {
     /// the density is in proportion to f, as we want. The chance is never
     /// more than 1, because (f - √m)² is never less than 0. It is best when m
     /// is the mean of f²: then at least 86 % of the points stay.
-    #[inline]
-    fn candidate(&self, random: &mut Uniform) -> Option<[f64; 3]> {
-        let law = random.unit();
-        let height = random.range(-1.0, 1.0);
-        let turn = random.unit();
-        let unit = if law < self.law_limits[0] {
-            sphere_point(height, turn)
+    #[inline(always)]
+    fn candidate(&self, [law, height, turn, keep]: [f64; 4]) -> ([f64; 3], f64) {
+        let height = 2.0 * height - 1.0;
+        let is_even = law < self.law_limits[0];
+        // The other laws need a density like the square of the height, so a
+        // cube root.
+        let root = cube_root(height);
+        let [x, y, z] = sphere_point(if is_even { height } else { root }, turn);
+        let unit = if is_even || law >= self.law_limits[2] {
+            [x, y, z]
+        } else if law < self.law_limits[1] {
+            [z, x, y]
         } else {
-            // The height needs a density like its square, so a cube root.
-            let [x, y, z] = sphere_point(cube_root(height), turn);
-            if law < self.law_limits[1] {
-                [z, x, y]
-            } else if law < self.law_limits[2] {
-                [y, z, x]
-            } else {
-                [x, y, z]
-            }
+            [y, z, x]
         };
         let [x, y, z] = [0, 1, 2].map(|i| unit[i] * self.ratios[i]);
         let square = x * x + y * y + z * z;
-        let stays =
-            random.unit() * (square + self.mean_square) < 2.0 * (square * self.mean_square).sqrt();
-        stays.then(|| self.at(unit))
+        let margin = 2.0 * (square * self.mean_square).sqrt() - keep * (square + self.mean_square);
+        (self.at(unit), margin)
     }
 
     /// Goes on for a point whose first candidate was refused.
     #[cold]
     fn try_again(&self, mut random: Uniform) -> [f64; 3] {
         loop {
-            if let Some(point) = self.candidate(&mut random) {
+            let (point, margin) = self.candidate(random.units());
+            if margin > 0.0 {
                 return point;
             }
         }
     }
+
+    /// Stretching multiplies all the small volumes by the same number. So a
+    /// stretched uniform ball stays uniform.
+    #[inline(always)]
+    fn inside(&self, [share, height, turn]: [f64; 3]) -> [f64; 3] {
+        let r = cube_root(share);
+        self.at(sphere_point(2.0 * height - 1.0, turn).map(|v| r * v))
+    }
+}
+
+/// [`Ellipsoid::candidate`], for a fast loop.
+struct Candidate;
+
+impl Formula<Ellipsoid, 4, ([f64; 3], f64)> for Candidate {
+    #[inline(always)]
+    fn compute(&self, ellipsoid: &Ellipsoid, numbers: [f64; 4]) -> ([f64; 3], f64) {
+        ellipsoid.candidate(numbers)
+    }
 }
 
 /// Returns the point of the unit sphere at this height and angle.
-#[inline]
+#[inline(always)]
 fn sphere_point(height: f64, turn: f64) -> [f64; 3] {
     let ring = (1.0 - height * height).sqrt();
     let (sin, cos) = sin_cos_turn(turn);
@@ -139,13 +169,9 @@ fn sphere_point(height: f64, turn: f64) -> [f64; 3] {
 }
 
 impl Shape<3> for Ellipsoid {
-    /// Stretching multiplies all the small volumes by the same number. So a
-    /// stretched uniform ball stays uniform.
     #[inline]
     fn interior_point(&self, random: &mut Uniform) -> [f64; 3] {
-        let r = cube_root(random.unit());
-        let unit = sphere_point(random.range(-1.0, 1.0), random.unit());
-        self.at(unit.map(|v| r * v))
+        self.inside(random.units())
     }
 
     /// Most points need one candidate. The others go on far away in the
@@ -153,9 +179,11 @@ impl Shape<3> for Ellipsoid {
     /// place, and a GPU can compute each point alone.
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 3] {
-        match self.candidate(random) {
-            Some(point) => point,
-            None => self.try_again(random.detour()),
+        let (point, margin) = self.candidate(random.units());
+        if margin > 0.0 {
+            point
+        } else {
+            self.try_again(random.detour())
         }
     }
 
@@ -171,6 +199,53 @@ impl Shape<3> for Ellipsoid {
         even::fill(out, seed, Part::Surface, |[u, v, _]| {
             self.at(surface.point(u, v))
         });
+    }
+
+    fn interior_points(&self, random: &mut Uniform, out: &mut [[f64; 3]]) {
+        batch::fill(self, random, out, Self::inside);
+    }
+
+    fn surface_points(&self, random: &mut Uniform, out: &mut [[f64; 3]]) {
+        batch::fill_or_retry(self, random, out, Candidate, Self::try_again);
+    }
+}
+
+impl Region<3> for Ellipsoid {
+    fn contains(&self, p: [f64; 3]) -> bool {
+        let p = minus(p, self.center);
+        let p = [0, 1, 2].map(|i| p[i] / self.radii[i]);
+        dot(p, p) <= 1.0
+    }
+
+    fn bounds(&self) -> [[f64; 3]; 2] {
+        box_at(self.center, self.radii)
+    }
+
+    fn interior_size(&self) -> Option<f64> {
+        Some(4.0 / 3.0 * PI * product(self.radii))
+    }
+
+    /// The area factor of `candidate` changes from place to place, so this
+    /// needs its mean on the sphere. There is no simple formula for it.
+    fn surface_size(&self) -> Option<f64> {
+        let mean = mean_factor(self.ratios.map(|r| r * r));
+        Some(self.largest_surface() * mean)
+    }
+
+    fn surface_candidate(&self, random: &mut Uniform) -> Option<([f64; 3], [f64; 3])> {
+        let (p, margin) = self.candidate(random.units());
+        if margin <= 0.0 {
+            return None;
+        }
+        let from_center = minus(p, self.center);
+        let normal = [0, 1, 2].map(|i| from_center[i] / self.radii[i] * self.ratios[i]);
+        Some((p, unit(normal)))
+    }
+
+    /// The candidates have a density of (f² + m) / 2m on the sphere, and stay
+    /// with the chance 2f√m / (f² + m). So f / √m of them stay.
+    fn surface_cover(&self) -> f64 {
+        self.largest_surface() * self.mean_square.sqrt()
     }
 }
 

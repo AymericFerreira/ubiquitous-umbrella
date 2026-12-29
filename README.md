@@ -17,8 +17,13 @@ With this project, I want to give an easy tool for many shapes, and the math to 
 
 ### Install
 
-The package is not on PyPI yet, so you build it from source.
-You need Python 3.10 or newer, [uv](https://docs.astral.sh/uv/), and [Rust](https://rustup.rs/) 1.88 or newer.
+You need Python 3.10 or newer:
+
+```bash
+pip install ubiquitous-umbrella
+```
+
+To build it from source, you also need [uv](https://docs.astral.sh/uv/) and [Rust](https://rustup.rs/) 1.88 or newer:
 
 ```bash
 git clone https://github.com/AymericFerreira/ubiquitous-umbrella
@@ -50,6 +55,37 @@ Every shape has the same two functions:
 Only an open `Mesh` has no interior.
 Then `sample_interior` raises an error that gives the reason.
 
+A shape can also tell more about itself:
+
+- `contains` takes an array of points, and tells which ones are inside.
+- `bounds` gives the lowest and the highest corner of a box around the shape.
+- `interior_size` gives the area in 2D, and the volume in 3D.
+- `surface_size` gives the length of the outline in 2D, and the area in 3D.
+
+And you can make new shapes from other shapes:
+
+```python
+from ubiquitous_umbrella import Cuboid, Cylinder
+
+drilled = Cuboid(size=(2, 2, 1)) - Cylinder(radius=0.5, height=3)
+print(drilled.sample_surface(1000, seed=42).shape)  # (1000, 3)
+```
+
+The lesson about [combining shapes](doc/Combine.md) has the details.
+
+A shape can also come from a formula.
+The formula is below 0 inside the shape, and 0 on its surface:
+
+```python
+from ubiquitous_umbrella import Formula
+
+ball = Formula("x^2 + y^2 + z^2 - 1", low=(-2, -2, -2), high=(2, 2, 2))
+print(ball.sample_surface(1000, seed=42).shape)  # (1000, 3)
+```
+
+The lesson about [formulas](doc/Formula.md) tells what you can write in them.
+This one is not in the packages for R, MATLAB and Octave yet.
+
 ### Averages with far fewer points
 
 Do you want the average of something over a shape?
@@ -80,14 +116,22 @@ The page is one file that works without internet, so you can keep it or send it.
 
 There is also a [web page](web/README.md) that shows every shape, next to a common wrong method.
 
+### Check your own function
+
+```python
+from ubiquitous_umbrella import Disk, check
+
+print(check(my_function, Disk(radius=2), "interior"))
+```
+
+`check` tells you if the points of any function are uniform.
+If they are not, it says how many points are in the wrong place, and where.
+The [uniformity](doc/Uniformity.md#check-any-function) lesson explains how it works.
+
 ### Use it in Rust
 
-The crate is not on crates.io yet.
-Add it from GitHub in your `Cargo.toml`:
-
-```toml
-[dependencies]
-ubiquitous-umbrella = { git = "https://github.com/AymericFerreira/ubiquitous-umbrella" }
+```bash
+cargo add ubiquitous-umbrella
 ```
 
 ```rust
@@ -103,6 +147,9 @@ fn main() -> Result<(), ShapeError> {
 }
 ```
 
+In Rust, `Combined::union`, `Combined::intersection` and `Combined::difference` make new shapes.
+The trait `Region` has `contains`, `bounds` and the sizes.
+
 ### Use it in R, MATLAB or Octave
 
 The shapes have the same names as in Python.
@@ -116,7 +163,7 @@ One thing is different: the faces of a `Mesh` count the vertices from 1, and not
 ### On the GPU (experimental)
 
 [`crates/gpu`](crates/gpu) makes the points on the graphics card.
-It has all the shapes except `Mesh`.
+It has all the shapes except `Mesh` and `Formula`.
 [`crates/viewer`](crates/viewer/README.md) shows them in a window while they are created.
 Both are Rust only, and they are not part of the Python package.
 They were tested on one computer only, with an NVIDIA card on Linux, and they can still change.
@@ -143,9 +190,12 @@ If you are new to this, start with the disk.
 | [Triangle in 3D](doc/Triangle.md#a-triangle-in-3d-and-meshes) | 3D | `Triangle3D(a, b, c)` |
 | [Any convex solid](doc/Mesh.md) | 3D | `Mesh.convex_hull(points)` |
 | [Any solid or surface with flat faces](doc/Mesh.md) | 3D | `Mesh(vertices, faces)` |
+| [Shapes made from other shapes](doc/Combine.md) | 2D and 3D | `a \| b`, `a & b`, `a - b` |
+| [Shape from a formula](doc/Formula.md) | 2D and 3D | `Formula(formula, low, high)` |
 
 For a convex solid, the corners are enough.
 A solid with inward corners, holes or cavities also needs its faces, because the corners do not tell where the faces are.
+`Mesh` also has [options](doc/Mesh.md#your-mesh-is-damaged-or-its-parts-overlap) to close cracks and holes, and to fill parts that overlap.
 
 Two more lessons explain [how to check that points are uniform](doc/Uniformity.md) and [how to spread points evenly](doc/Even.md).
 
@@ -157,7 +207,7 @@ A seed is a whole number, 0 or more, that fixes the random points.
 - Another seed gives other points.
 - In Python, the seed is optional.
   Without it, you get new points each time.
-- On another operating system, the last digits of the numbers can be a little different.
+- The same seed gives the same points on Windows, Mac and Linux.
 
 ### License
 You can use this project under the [MIT license](LICENSE-MIT) or the [Apache License 2.0](LICENSE-APACHE), as you prefer.

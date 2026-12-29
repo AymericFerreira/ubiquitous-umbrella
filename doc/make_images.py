@@ -20,6 +20,7 @@ from ubiquitous_umbrella import (
     Cylinder,
     Disk,
     Ellipsoid,
+    Formula,
     Polygon,
     Rectangle,
     Sphere,
@@ -834,6 +835,48 @@ def capsule_surface():
 # Uniformity
 
 
+def combine_interior():
+    rng = np.random.default_rng(SEED)
+    n = 4000
+    centers = np.array([[0.0, 0.0], [0.5, 0.0]])
+    pick = rng.integers(2, size=n)
+    twice = centers[pick] + Disk().sample_interior(n, seed=SEED)
+    same_disk = twice.copy()
+    for seed in range(100, 200):
+        bad = (pick == 1) & (np.linalg.norm(same_disk, axis=1) < 1)
+        same_disk[bad] = centers[1] + Disk().sample_interior(bad.sum(), seed=seed)
+    right = (Disk() | Disk(center=centers[1])).sample_interior(n, seed=SEED)
+
+    fig, axes = plt.subplots(1, 3, figsize=(12.5, 4.2))
+    for ax, points in zip(axes, (twice, same_disk, right)):
+        x, y = circle()
+        outline(ax, x, y)
+        outline(ax, x + centers[1][0], y)
+        bare(ax, (-1.05, 1.55), (-1.05, 1.05))
+        dots(ax, *points.T, RIGHT if points is right else WRONG, size=3)
+    title(axes[0], "Wrong: both disks fill\ntheir common part", WRONG)
+    title(axes[1], "Wrong: new tries\nin the same disk", WRONG)
+    title(axes[2], "Right: start all over", RIGHT)
+    save(fig, "combine_interior.png")
+
+
+def formula_surface():
+    rng = np.random.default_rng(SEED)
+    n = 260
+    x, y = rng.uniform((-3.5, -1.5), (3.5, 1.5), (400_000, 2)).T
+    near = np.abs(x**2 / 9 + y**2 - 1) < 0.01
+    layer = np.column_stack([x, y])[near][:n]
+    right = Formula("x^2/9 + y^2 - 1", (-4, -2), (4, 2)).sample_surface(n, seed=SEED)
+
+    fig, axes = plt.subplots(1, 2, figsize=(11, 2.9))
+    for ax, points in zip(axes, (layer, right)):
+        bare(ax, (-3.15, 3.15), (-1.15, 1.15))
+        dots(ax, *points.T, WRONG if points is layer else RIGHT, size=9)
+    title(axes[0], "Wrong: a thin layer", WRONG)
+    title(axes[1], "Right: a height, corrected", RIGHT)
+    save(fig, "formula_surface.png")
+
+
 def uniformity():
     rng = np.random.default_rng(SEED)
     n = 3000
@@ -910,5 +953,7 @@ if __name__ == "__main__":
     cone_surface()
     capsule_interior()
     capsule_surface()
+    combine_interior()
+    formula_surface()
     uniformity()
     even_disk()

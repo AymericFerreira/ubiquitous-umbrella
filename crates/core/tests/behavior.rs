@@ -781,7 +781,15 @@ fn points_do_not_depend_on_threads_or_on_the_request_for_a_mesh() {
     let faces = [[0, 1, 2], [0, 1, 3], [1, 2, 3], [2, 0, 3]];
     let solid = Mesh::new(&points, &faces).unwrap();
     let hull = Mesh::convex_hull(&points).unwrap();
-    for mesh in [solid, hull] {
+    // The same solid with a smaller one inside. The wall is thin.
+    let middle = 1.25;
+    let inner = points.map(|p| p.map(|v| middle + (v - middle) * 0.9999));
+    let hollow: Vec<_> = points.into_iter().chain(inner).collect();
+    let hollow_faces: Vec<_> = (0..8)
+        .map(|i| faces[i % 4].map(|c| c + i / 4 * 4))
+        .collect();
+    let thin = Mesh::new(&hollow, &hollow_faces).unwrap();
+    for mesh in [solid, hull, thin] {
         let run = |threads| {
             rayon::ThreadPoolBuilder::new()
                 .num_threads(threads)

@@ -1,10 +1,13 @@
-use std::f64::consts::TAU;
+use std::f64::consts::{PI, TAU};
 
 use crate::{
+    batch,
     even::{self, Part},
-    math::sin_cos_turn,
+    flat::minus,
+    math::{length, sin_cos_turn},
+    region::{box_at, check_distance, unit},
     shape::{check_center, check_radius},
-    Shape, ShapeError, Uniform,
+    Region, Shape, ShapeError, Uniform,
 };
 
 /// A torus in 3D: a tube bent into a ring around the z axis. Its interior is
@@ -30,6 +33,7 @@ impl Torus {
         if minor_radius > major_radius {
             return Err(ShapeError::MinorRadiusTooLarge);
         }
+        check_distance(&center, &[2.0 * minor_radius; 3])?;
         Ok(Self {
             major_radius,
             minor_radius,
@@ -60,16 +64,15 @@ impl Torus {
     /// To get this, some points move to the mirror place, at `-out`. The
     /// chance to be outside is then (1 + |out| / major_radius) / 2, against
     /// (1 - |out| / major_radius) / 2 inside. No point is thrown away.
-    #[inline]
-    fn at(&self, r: f64, random: &mut Uniform) -> [f64; 3] {
-        let (sin, cos) = sin_cos_turn(random.unit());
-        let mut out = r * cos;
-        if random.range(-1.0, 1.0) >= out / self.major_radius {
-            out = -out;
-        }
+    #[inline(always)]
+    fn at(&self, r: f64, [tube_turn, mirror, turn]: [f64; 3]) -> [f64; 3] {
+        let (sin, cos) = sin_cos_turn(tube_turn);
+        let out = r * cos;
+        let stays = 2.0 * mirror - 1.0 < out / self.major_radius;
+        let out = if stays { out } else { -out };
         let ring = self.major_radius + out;
         let up = r * sin;
-        let (sin, cos) = sin_cos_turn(random.unit());
+        let (sin, cos) = sin_cos_turn(turn);
         [
             self.center[0] + ring * cos,
             self.center[1] + ring * sin,
@@ -103,19 +106,37 @@ impl Torus {
             self.center[2] + up,
         ]
     }
+
+    /// Like in a disk, r needs a square root.
+    #[inline(always)]
+    fn inside(&self, [share, tube_turn, mirror, turn]: [f64; 4]) -> [f64; 3] {
+        let r = self.minor_radius * share.sqrt();
+        self.at(r, [tube_turn, mirror, turn])
+    }
+
+    #[inline(always)]
+    fn on_surface(&self, numbers: [f64; 3]) -> [f64; 3] {
+        self.at(self.minor_radius, numbers)
+    }
 }
 
 impl Shape<3> for Torus {
-    /// Like in a disk, r needs a square root.
     #[inline]
     fn interior_point(&self, random: &mut Uniform) -> [f64; 3] {
-        let r = self.minor_radius * random.unit().sqrt();
-        self.at(r, random)
+        self.inside(random.units())
     }
 
     #[inline]
     fn surface_point(&self, random: &mut Uniform) -> [f64; 3] {
-        self.at(self.minor_radius, random)
+        self.on_surface(random.units())
+    }
+
+    fn interior_points(&self, random: &mut Uniform, out: &mut [[f64; 3]]) {
+        batch::fill(self, random, out, Self::inside);
+    }
+
+    fn surface_points(&self, random: &mut Uniform, out: &mut [[f64; 3]]) {
+        batch::fill(self, random, out, Self::on_surface);
     }
 
     fn fill_interior_even(&self, out: &mut [[f64; 3]], seed: u64) {
@@ -128,5 +149,38 @@ impl Shape<3> for Torus {
         even::fill(out, seed, Part::Surface, |[u, v, _]| {
             self.at_angle(self.minor_radius, u, v)
         });
+    }
+}
+
+impl Region<3> for Torus {
+    fn contains(&self, p: [f64; 3]) -> bool {
+        let [x, y, z] = minus(p, self.center);
+        // The place in a slice of the tube, for a minor radius of 1.
+        let out = (length([x, y]) - self.major_radius) / self.minor_radius;
+        let up = z / self.minor_radius;
+        out * out + up * up <= 1.0
+    }
+
+    fn bounds(&self) -> [[f64; 3]; 2] {
+        let wide = self.major_radius + self.minor_radius;
+        box_at(self.center, [wide, wide, self.minor_radius])
+    }
+
+    /// Pappus: the area of a slice, times the length of the middle of the tube.
+    fn interior_size(&self) -> Option<f64> {
+        let slice = PI * self.minor_radius * self.major_radius * self.minor_radius;
+        Some(2.0 * PI * slice)
+    }
+
+    fn surface_size(&self) -> Option<f64> {
+        Some(4.0 * PI * PI * self.major_radius * self.minor_radius)
+    }
+
+    fn surface_candidate(&self, random: &mut Uniform) -> Option<([f64; 3], [f64; 3])> {
+        let p = self.surface_point(random);
+        let [x, y, z] = minus(p, self.center);
+        let [cos, sin] = unit([x, y]);
+        let [out, up] = unit([length([x, y]) - self.major_radius, z]);
+        Some((p, [out * cos, out * sin, up]))
     }
 }

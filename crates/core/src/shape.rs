@@ -39,15 +39,35 @@ pub trait Shape<const D: usize>: Sync {
     /// In 2D, the boundary is the outline.
     fn surface_point(&self, random: &mut Uniform) -> [f64; D];
 
+    /// Fills `out` with the next points of [`Shape::interior_point`]. A shape
+    /// can do this faster than one by one, but the bits must be the same.
+    #[doc(hidden)]
+    fn interior_points(&self, random: &mut Uniform, out: &mut [[f64; D]]) {
+        for p in out {
+            *p = self.interior_point(random);
+        }
+    }
+
+    /// Fills `out` with the next points of [`Shape::surface_point`], like
+    /// [`Shape::interior_points`].
+    #[doc(hidden)]
+    fn surface_points(&self, random: &mut Uniform, out: &mut [[f64; D]]) {
+        for p in out {
+            *p = self.surface_point(random);
+        }
+    }
+
     /// Fills `out` with uniform points inside the shape.
     fn fill_interior(&self, out: &mut [[f64; D]], seed: u64) {
-        fill(out, seed, 0, |random| self.interior_point(random));
+        fill(out, seed, 0, |random, out| {
+            self.interior_points(random, out);
+        });
     }
 
     /// Fills `out` with uniform points on the boundary of the shape.
     fn fill_surface(&self, out: &mut [[f64; D]], seed: u64) {
-        fill(out, seed, SURFACE_STREAMS, |random| {
-            self.surface_point(random)
+        fill(out, seed, SURFACE_STREAMS, |random, out| {
+            self.surface_points(random, out);
         });
     }
 
@@ -61,13 +81,23 @@ pub trait Shape<const D: usize>: Sync {
     /// Other seeds give independent sets. So the spread of the means of some
     /// seeds tells how large the error is.
     ///
+    /// A shape without a way to spread its points gives random points. In this
+    /// crate, this is the case for the surface of a
+    /// [`Combined`](crate::Combined) shape and of a
+    /// [`Formula`](crate::Formula), and for the interior of the few that fill
+    /// almost nothing of the box around them.
+    ///
     /// # Panics
     ///
     /// Panics if [`Shape::check_interior`] gives an error.
-    fn fill_interior_even(&self, out: &mut [[f64; D]], seed: u64);
+    fn fill_interior_even(&self, out: &mut [[f64; D]], seed: u64) {
+        self.fill_interior(out, seed);
+    }
 
     /// Like [`Shape::fill_interior_even`], on the boundary of the shape.
-    fn fill_surface_even(&self, out: &mut [[f64; D]], seed: u64);
+    fn fill_surface_even(&self, out: &mut [[f64; D]], seed: u64) {
+        self.fill_surface(out, seed);
+    }
 
     /// Same points as [`Shape::fill_interior`], stored column by column: first
     /// all the x, then all the y, and so on. R and MATLAB store tables this way.
@@ -76,7 +106,9 @@ pub trait Shape<const D: usize>: Sync {
     ///
     /// Panics if the length of `out` is not a multiple of `D`.
     fn fill_interior_columns(&self, out: &mut [f64], seed: u64) {
-        fill_columns(out, seed, 0, |random| self.interior_point(random));
+        fill_columns(out, seed, 0, |random, out| {
+            self.interior_points(random, out);
+        });
     }
 
     /// Same points as [`Shape::fill_surface`], stored column by column.
@@ -85,8 +117,8 @@ pub trait Shape<const D: usize>: Sync {
     ///
     /// Panics if the length of `out` is not a multiple of `D`.
     fn fill_surface_columns(&self, out: &mut [f64], seed: u64) {
-        fill_columns(out, seed, SURFACE_STREAMS, |random| {
-            self.surface_point(random)
+        fill_columns(out, seed, SURFACE_STREAMS, |random, out| {
+            self.surface_points(random, out);
         });
     }
 
@@ -124,13 +156,11 @@ fn fill<const D: usize>(
     out: &mut [[f64; D]],
     seed: u64,
     first_stream: u64,
-    point: impl Fn(&mut Uniform) -> [f64; D] + Sync,
+    points: impl Fn(&mut Uniform, &mut [[f64; D]]) + Sync,
 ) {
     let fill_block = |(index, block): (usize, &mut [[f64; D]])| {
         let mut random = Uniform::new(seed, first_stream + index as u64);
-        for p in block {
-            *p = point(&mut random);
-        }
+        points(&mut random, block);
     };
     if out.len() <= BLOCK {
         // One block: waking up other threads would only cost time.
@@ -144,7 +174,7 @@ fn fill_columns<const D: usize>(
     out: &mut [f64],
     seed: u64,
     first_stream: u64,
-    point: impl Fn(&mut Uniform) -> [f64; D] + Sync,
+    points: impl Fn(&mut Uniform, &mut [[f64; D]]) + Sync,
 ) {
     assert!(
         out.len().is_multiple_of(D),
@@ -162,10 +192,18 @@ fn fill_columns<const D: usize>(
         .collect();
     let fill_block = |(index, block): (usize, &mut [&mut [f64]; D])| {
         let mut random = Uniform::new(seed, first_stream + index as u64);
-        for i in 0..block[0].len() {
-            let p = point(&mut random);
-            for (column, value) in block.iter_mut().zip(p) {
-                column[i] = value;
+        // Points are made in rows. A short table of them stays in the fastest
+        // memory.
+        let mut rows = [[0.0; D]; 64];
+        let count = block[0].len();
+        for start in (0..count).step_by(rows.len()) {
+            let end = count.min(start + rows.len());
+            let rows = &mut rows[..end - start];
+            points(&mut random, rows);
+            for (axis, column) in block.iter_mut().enumerate() {
+                for (value, p) in column[start..end].iter_mut().zip(&*rows) {
+                    *value = p[axis];
+                }
             }
         }
     };
@@ -192,6 +230,9 @@ pub enum ShapeError {
     InvalidSize,
     /// A coordinate of the center is infinite or not a number.
     InvalidCenter,
+    /// The center is too far from 0 for the size of the shape. Only a few
+    /// places are left there for its points.
+    TooFarFromZero,
     /// A coordinate of a vertex is infinite or not a number.
     InvalidVertex,
     /// The 3 vertices of a triangle are on one line.
@@ -232,6 +273,35 @@ pub enum ShapeError {
     /// The points for a convex hull are in one plane, or there are fewer
     /// than 4.
     FlatHull,
+    /// Nothing is left of a combination of shapes, or too little to find
+    /// points in it.
+    NothingLeft,
+    /// The surface of a combination is too small, compared to the surfaces of
+    /// its parts.
+    SurfaceTooSmall,
+    /// A part of a combination has no thickness, or it is too thin for the
+    /// size of all the parts and for their distance from 0.
+    PartTooThin,
+    /// The sizes of the parts of a combination are too large or too small for
+    /// an `f64`.
+    SizesOutOfRange,
+    /// Too many combinations are inside each other.
+    TooManyLevels,
+    /// The distance to join the vertices of a mesh is not a finite number
+    /// greater than 0, or it is not smaller than the mesh.
+    InvalidJoinDistance,
+    /// These two vertices of a mesh are farther apart than the distance to
+    /// join them. But another vertex is close to both.
+    LongChain([usize; 2]),
+    /// When the close vertices of a mesh are joined, this face gets the same
+    /// vertices as another face.
+    JoinedFaces(usize),
+    /// The hole of a mesh at the edge between these two vertices could not be
+    /// closed. Seen from its front, its outline crosses or touches itself.
+    HoleNotClosed([usize; 2]),
+    /// Nothing tells which side of a part of a mesh is outside. The edge
+    /// between these two vertices is in this part.
+    UnclearDirections([usize; 2]),
 }
 
 impl fmt::Display for ShapeError {
@@ -245,6 +315,10 @@ impl fmt::Display for ShapeError {
             Self::InvalidHeight => "height must be a finite number greater than 0",
             Self::InvalidSize => "size must contain only finite numbers greater than 0",
             Self::InvalidCenter => "center must contain only finite numbers",
+            Self::TooFarFromZero => {
+                "the center is too far from 0 for the size of the shape: numbers are rounded, so \
+                 only a few places are left for the points. Move the shape closer to 0"
+            }
             Self::InvalidVertex => "vertices must contain only finite numbers",
             Self::FlatTriangle => "the 3 vertices of a triangle must not be on one line",
             Self::FlatTetrahedron => "the 4 vertices of a tetrahedron must not be in one plane",
@@ -292,12 +366,65 @@ impl fmt::Display for ShapeError {
                 return write!(
                     f,
                     "the mesh is not closed, so it has no interior: the edge between vertices \
-                     {from} and {to} must belong to 2 faces, or to another even number of faces"
+                     {from} and {to} must belong to 2 faces, or to another even number of \
+                     faces. If there is only a small crack, join the corners on its two sides. \
+                     If faces are missing, add them"
                 )
             }
             Self::NoVolume => "the mesh holds no volume, or it is too thin for its size",
             Self::FlatHull => {
                 "a convex hull needs at least 4 points, and they must not all be in one plane"
+            }
+            Self::NothingLeft => {
+                "nothing is left of this combination of shapes, or too little to find points in it"
+            }
+            Self::SurfaceTooSmall => {
+                "the surface of this combination is too small, compared to the surfaces of its \
+                 parts: use smaller parts"
+            }
+            Self::PartTooThin => {
+                "a part of this combination has no thickness, or it is too thin for the size of \
+                 all the parts and for their distance from 0"
+            }
+            Self::SizesOutOfRange => {
+                "the parts of this combination are too large or too small: use another unit"
+            }
+            Self::TooManyLevels => "too many combinations are inside each other",
+            Self::InvalidJoinDistance => {
+                "the distance to join corners must be a finite number greater than 0, and smaller \
+                 than the mesh"
+            }
+            Self::LongChain([first, second]) => {
+                return write!(
+                    f,
+                    "vertices {first} and {second} of the mesh are too far apart to be joined, but \
+                     another vertex is close to both: try a larger distance to join all of them, \
+                     or a smaller one"
+                )
+            }
+            Self::JoinedFaces(face) => {
+                return write!(
+                    f,
+                    "face {face} of the mesh gets the same vertices as another face when the close \
+                     corners are joined: a part of the mesh is too thin for this distance, so try \
+                     a smaller one. If two parts of the mesh touch there, fill the overlaps"
+                )
+            }
+            Self::HoleNotClosed([from, to]) => {
+                return write!(
+                    f,
+                    "the hole at the edge between vertices {from} and {to} of the mesh could not \
+                     be closed, because its outline crosses or touches itself: if it is a crack, \
+                     join the close corners, and if not, add the missing faces"
+                )
+            }
+            Self::UnclearDirections([from, to]) => {
+                return write!(
+                    f,
+                    "nothing tells which side is outside for the part of the mesh with vertices \
+                     {from} and {to}: turn all the faces of each part outward, and the faces of a \
+                     cavity toward the cavity"
+                )
             }
         };
         f.write_str(text)

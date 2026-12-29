@@ -17,7 +17,7 @@ use rayon::prelude::*;
 use crate::{
     flat::{mix, to_limits},
     shape::BLOCK,
-    Uniform,
+    Region, Uniform,
 };
 
 /// Streams of a seed that only the scrambling uses.
@@ -93,6 +93,27 @@ pub(crate) fn fill_some<const D: usize>(
             done += count;
         }
         index += together;
+    }
+}
+
+/// Fills `out` with even points in the box around a shape, and keeps those
+/// inside the shape. When too few are inside, it gives random points.
+pub(crate) fn fill_in_box<const D: usize>(shape: &impl Region<D>, out: &mut [[f64; D]], seed: u64) {
+    const TRIALS: usize = 4096;
+    const FEWEST: usize = TRIALS / 64;
+    let [low, high] = shape.bounds();
+    let place = |unit: [f64; 3]| {
+        // Half of each number, because the size of a huge box can overflow.
+        let p = std::array::from_fn(|i| {
+            2.0 * (low[i] / 2.0 + unit[i] * (high[i] / 2.0 - low[i] / 2.0))
+        });
+        shape.contains(p).then_some(p)
+    };
+    let cube = Cube::new(seed, Part::Interior);
+    if cube.points(0).take(TRIALS).filter_map(place).count() < FEWEST {
+        shape.fill_interior(out, seed);
+    } else {
+        fill_some(out, seed, Part::Interior, place);
     }
 }
 

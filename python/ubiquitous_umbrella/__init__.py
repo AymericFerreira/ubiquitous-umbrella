@@ -4,11 +4,14 @@ from __future__ import annotations
 
 from ._core import (
     Capsule,
+    Combined2D,
+    Combined3D,
     Cone,
     Cuboid,
     Cylinder,
     Disk,
     Ellipsoid,
+    Formula,
     Mesh,
     Polygon,
     Rectangle,
@@ -18,6 +21,7 @@ from ._core import (
     Triangle,
     Triangle3D,
 )
+from ._check import Density, Report, check
 
 # Type checkers read this as true. Importing it from typing would cost time.
 TYPE_CHECKING = False
@@ -29,19 +33,25 @@ if TYPE_CHECKING:
 
 __all__ = [
     "Capsule",
+    "Combined2D",
+    "Combined3D",
     "Cone",
     "Cuboid",
     "Cylinder",
+    "Density",
     "Disk",
     "Ellipsoid",
+    "Formula",
     "Mesh",
     "Polygon",
     "Rectangle",
+    "Report",
     "Sphere",
     "Tetrahedron",
     "Torus",
     "Triangle",
     "Triangle3D",
+    "check",
     "plot",
 ]
 

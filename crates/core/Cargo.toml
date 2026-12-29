@@ -6,8 +6,11 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+readme = "README.md"
+keywords = ["random", "sampling", "uniform", "geometry", "points"]
+categories = ["mathematics", "science"]
 
 [dependencies]
-rand_chacha = { version = "0.10", default-features = false }
+rand_chacha = { version = "0.10", default-features = false, features = ["std"] }
 rayon = "1"
 robust = "1.2"

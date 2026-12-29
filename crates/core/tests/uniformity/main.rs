@@ -5,16 +5,20 @@
 
 mod capsule;
 mod checks;
+mod combined;
 mod cone;
 mod cuboid;
 mod cylinder;
 mod disk;
 mod ellipsoid;
+mod formula;
 mod mesh;
 mod polygon;
 mod rectangle;
+mod repair;
 mod sphere;
 mod tetrahedron;
+mod thin;
 mod torus;
 mod triangle;
 mod triangle3d;
