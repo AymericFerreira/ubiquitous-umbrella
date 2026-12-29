@@ -86,21 +86,27 @@ print(ball.sample_surface(1000, seed=42).shape)  # (1000, 3)
 The lesson about [formulas](doc/Formula.md) tells what you can write in them.
 This one is not in the packages for R, MATLAB and Octave yet.
 
-### Averages with far fewer points
+### The average of a function
 
 Do you want the average of something over a shape?
-Add `even=True`: the points then avoid the groups and gaps of random points.
+`average` chooses the points for you, and tells you how precise the answer is.
 
 ```python
-from ubiquitous_umbrella import Sphere
+import numpy as np
 
-points = Sphere().sample_interior(1024, seed=42, even=True)
-print(points.shape)  # (1024, 3)
+from ubiquitous_umbrella import Sphere, average
+
+answer = average(lambda points: np.exp(points[:, 2]), Sphere(), seed=42)
+print(answer.evaluations)  # 256
+print(answer.error < 0.001 * answer.value)  # True
 ```
 
-To get an average right to 0.1%, we needed about 500 even points instead of 340 000 random points.
-This is for smooth functions on the basic shapes.
-The [lesson on even points](doc/Even.md) explains when to use them, and when not to.
+A smooth function often needs only 256 points for an error below 0.1%.
+With random points, it takes hundreds of thousands.
+The [lesson about averages](doc/Average.md) explains how it works, and what it can miss.
+
+If you only want points that are spread evenly, use `sample_interior(1024, even=True)`.
+There is a [lesson](doc/Even.md) for this too.
 
 ### See the points
 
@@ -197,7 +203,7 @@ For a convex solid, the corners are enough.
 A solid with inward corners, holes or cavities also needs its faces, because the corners do not tell where the faces are.
 `Mesh` also has [options](doc/Mesh.md#your-mesh-is-damaged-or-its-parts-overlap) to close cracks and holes, and to fill parts that overlap.
 
-Two more lessons explain [how to check that points are uniform](doc/Uniformity.md) and [how to spread points evenly](doc/Even.md).
+More lessons explain [how to check that points are uniform](doc/Uniformity.md), [how to spread points evenly](doc/Even.md) and [how to compute an average](doc/Average.md).
 
 ### Seeds
 

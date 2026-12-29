@@ -71,21 +71,7 @@ In a ring made of triangles, it was only 12 times.
    Each seed gives another set of even points.
    If the averages are close to each other, the error is small.
 
-```python
-import numpy as np
-
-from ubiquitous_umbrella import Sphere
-
-ball = Sphere()
-means = [
-    (ball.sample_interior(1024, seed=seed, even=True)[:, 0] ** 2).mean()
-    for seed in range(16)
-]
-print(np.mean(means), "+/-", np.std(means, ddof=1) / np.sqrt(len(means)))
-```
-
-Be careful: if the function has a very thin peak, all the seeds can miss it.
-Then the averages agree, but they are all wrong.
+[`average`](Average.md) follows these rules for you, and needs even fewer points.
 
 ## When not to use them
 
@@ -125,5 +111,6 @@ They must keep neighbours together:
 
 ## Next
 
+- [Average](Average.md): the average of a function, with its error.
 - [Uniformity](Uniformity.md): how to check that points are uniform.
 - [All lessons](../README.md#shapes-and-lessons)

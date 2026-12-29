@@ -1,5 +1,6 @@
 //! Python API. All the math is in the `ubiquitous-umbrella` crate.
 
+mod average;
 mod combine;
 mod formula;
 mod pool;

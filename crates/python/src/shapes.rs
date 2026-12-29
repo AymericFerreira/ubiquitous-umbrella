@@ -9,6 +9,7 @@ use pyo3::{
 use ubiquitous_umbrella::{Region, Shape};
 
 use crate::{
+    average::{average, Numbers, Wanted},
     combine::{self, AnyShape, Operation},
     formula::Formula,
 };
@@ -280,6 +281,17 @@ macro_rules! shape_class {
                 surface: bool,
             ) -> PyResult<Report> {
                 check(py, &*self.0, points, surface)
+            }
+
+            /// The Python function `average` uses this.
+            fn _average(
+                &self,
+                py: Python<'_>,
+                function: &Bound<'_, PyAny>,
+                surface: bool,
+                wanted: Wanted,
+            ) -> PyResult<Numbers> {
+                average(py, &*self.0, function, surface, wanted)
             }
         }
     };

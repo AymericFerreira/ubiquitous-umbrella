@@ -21,6 +21,7 @@ from ._core import (
     Triangle,
     Triangle3D,
 )
+from ._average import Average, average
 from ._check import Density, Report, check
 
 # Type checkers read this as true. Importing it from typing would cost time.
@@ -32,6 +33,7 @@ if TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
 __all__ = [
+    "Average",
     "Capsule",
     "Combined2D",
     "Combined3D",
@@ -51,6 +53,7 @@ __all__ = [
     "Torus",
     "Triangle",
     "Triangle3D",
+    "average",
     "check",
     "plot",
 ]

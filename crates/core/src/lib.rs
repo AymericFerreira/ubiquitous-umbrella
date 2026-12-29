@@ -9,6 +9,7 @@
 //! # Ok::<(), ubiquitous_umbrella::ShapeError>(())
 //! ```
 
+mod average;
 mod batch;
 mod capsule;
 mod carlson;
@@ -42,6 +43,9 @@ mod tree;
 mod triangle;
 mod triangle3d;
 
+#[doc(hidden)]
+pub use average::average_rounds;
+pub use average::{average, average_many, Average, AverageError, Goal};
 pub use capsule::Capsule;
 pub use check::{check_points, CheckError, Density, Part, Report, Verdict, FEWEST_POINTS};
 pub use combined::Combined;

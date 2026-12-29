@@ -1,4 +1,4 @@
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 
 import numpy as np
@@ -21,6 +21,12 @@ class _Shape:
     ) -> tuple[
         str, float, float, float, tuple[list[float], float], tuple[list[float], float]
     ]: ...
+    def _average(
+        self,
+        function: Callable[[NDArray[np.float64]], NDArray[np.float64]],
+        surface: bool,
+        wanted: tuple[float, float, float, int, int | None],
+    ) -> tuple[float, float, int, bool, float]: ...
 
 class _Shape2D(_Shape):
     def __or__(self, other: _Shape2D) -> Combined2D: ...

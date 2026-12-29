@@ -8,6 +8,7 @@ use ubiquitous_umbrella as core;
 use ubiquitous_umbrella::{Region, Shape};
 
 use crate::{
+    average::{average, Numbers, Wanted},
     combine::{self, AnyShape, Operation},
     shapes::{check, read_vertices, sample, Report},
 };
@@ -122,6 +123,17 @@ impl Formula {
     /// The Python function `check` uses this.
     fn _check(&self, py: Python<'_>, points: &Bound<'_, PyAny>, surface: bool) -> PyResult<Report> {
         for_both!(self, shape => check(py, &**shape, points, surface))
+    }
+
+    /// The Python function `average` uses this.
+    fn _average(
+        &self,
+        py: Python<'_>,
+        function: &Bound<'_, PyAny>,
+        surface: bool,
+        wanted: Wanted,
+    ) -> PyResult<Numbers> {
+        for_both!(self, shape => average(py, &**shape, function, surface, wanted))
     }
 
     /// Tell for each point if it is inside the shape.
