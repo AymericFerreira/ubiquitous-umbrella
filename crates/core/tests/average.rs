@@ -6,9 +6,10 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 
+use rayon::prelude::*;
 use ubiquitous_umbrella::{
     average, average_many, Average, AverageError, Combined, Cuboid, Cylinder, Disk, Goal, Mesh,
-    Part, Polygon, Shape, ShapeError, Sphere, Torus, Triangle3D,
+    Part, Polygon, Shape, ShapeError, Sphere, Torus, Triangle, Triangle3D,
 };
 
 const GOAL: Goal = Goal {
@@ -109,6 +110,47 @@ fn a_jump_needs_more_points() {
     });
 }
 
+/// Two shapes with corners, where all the points can miss the same corner. The
+/// points then agree with each other, and only the other parts of the bar know.
+#[test]
+fn the_error_bar_holds_in_corners() {
+    let wrong_bars = |relative: f64, run: &(dyn Fn(&Goal) -> (Average, f64) + Sync)| -> usize {
+        let is_wrong = |seed| {
+            let (answer, exact) = run(&Goal {
+                seed,
+                relative,
+                ..GOAL
+            });
+            (answer.value - exact).abs() > answer.error
+        };
+        (0..150u64)
+            .into_par_iter()
+            .filter(|seed| is_wrong(*seed))
+            .count()
+    };
+    // A flat box, with two small ends where eˣ is not the same at all.
+    let [a, b, c] = [2.0, 0.7, 0.2];
+    let plank = Cuboid::new([a, b, c], [0.0; 3]).unwrap();
+    let exact = ((a * b + a * c) * 1f64.sinh() + b * c * 1f64.cosh()) / (a * b + a * c + b * c);
+    let wrong = wrong_bars(1e-4, &|goal| {
+        let answer = average(&plank, Part::Surface, goal, |[x, _, _]| x.exp());
+        (answer.unwrap(), exact)
+    });
+    assert!(wrong <= 2, "{wrong} of 150 error bars are wrong");
+
+    // A function with a kink. The width of the triangle at x is 1 - x.
+    let triangle = Triangle::new([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]]).unwrap();
+    let exact = 0.1 + 0.8f64.powi(3) / 3.0;
+    let wrong = wrong_bars(1e-2, &|goal| {
+        let kink = |[x, _]: [f64; 2]| 0.1 + (x - 0.2).max(0.0);
+        (
+            average(&triangle, Part::Interior, goal, kink).unwrap(),
+            exact,
+        )
+    });
+    assert!(wrong <= 2, "{wrong} of 150 error bars are wrong");
+}
+
 /// A ball inside the shape, with a volume of 1/1000 of it.
 #[test]
 fn a_small_detail_is_found_when_its_size_is_given() {
@@ -136,6 +178,14 @@ fn a_small_detail_is_found_when_its_size_is_given() {
             "{answer:?}"
         );
     }
+    // Too few evaluations for the detail: the answer says so.
+    let goal = Goal {
+        smallest_detail: 1e-3,
+        most_evaluations: 1000,
+        ..GOAL
+    };
+    let answer = average(&ball, Part::Interior, &goal, |_| 1.0).unwrap();
+    assert!(!answer.reached && answer.smallest_detail > 1e-3);
     // Without its size, it is often missed.
     assert!(missed > 2, "{missed}");
 }
@@ -226,7 +276,10 @@ fn wrong_input_gives_an_error() {
             ..GOAL
         },
     ] {
-        assert_eq!(with(goal), Err(AverageError::InvalidGoal), "{goal:?}");
+        assert!(
+            matches!(with(goal), Err(AverageError::InvalidGoal(_))),
+            "{goal:?}"
+        );
     }
     let not_finite = average(&ball, Part::Interior, &GOAL, |[x, _, _]| x.ln());
     assert_eq!(not_finite, Err(AverageError::NotFinite));

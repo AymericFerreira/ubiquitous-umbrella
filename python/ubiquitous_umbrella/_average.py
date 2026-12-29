@@ -31,7 +31,10 @@ class Average:
     evaluations: int
     """How many points were given to the function."""
     reached: bool
-    """Tells if the error bar is as small as you asked."""
+    """
+    Tells if the error bar is as small as you asked, with enough points for
+    ``smallest_detail``.
+    """
     smallest_detail: float
     """
     A detail that takes a smaller share of the shape than this can be missed.
@@ -68,15 +71,22 @@ def average(
     one, give its size in ``smallest_detail``, as a share of the shape. Then
     there are enough points to hit it in 99% of the cases.
 
-    The search stops before it needs more than ``most_evaluations``. Then
-    ``reached`` is false in the answer.
+    ``reached`` is false in the answer when this was not possible. Either the
+    search needed more than ``most_evaluations``, or more of them would not help.
+    This happens on the surface of combined shapes and formulas, for very small
+    errors.
     """
     if where not in ("interior", "surface"):
         raise ValueError('where must be "interior" or "surface"')
+    if not hasattr(shape, "_average"):
+        raise TypeError(f"the second argument must be a shape, not {type(shape).__name__}")
 
     def values(points: NDArray[np.float64]) -> NDArray[np.float64]:
         n = len(points)
-        result = np.asarray(function(points), dtype=np.float64)
+        result = np.asarray(function(points))
+        if np.iscomplexobj(result):
+            raise TypeError("the function must return real numbers, not complex ones")
+        result = result.astype(np.float64)
         if result.ndim == 0:
             # A constant function, such as lambda points: 1.
             return np.full(n, result)

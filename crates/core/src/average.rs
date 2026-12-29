@@ -25,7 +25,7 @@ mod basis;
 mod fit;
 
 use basis::Basis;
-use fit::Fit;
+use fit::{Fit, Polynomials};
 
 /// The number of independent sets of points.
 const SETS: usize = 8;
@@ -38,13 +38,23 @@ const MOST_FREE: usize = 1 << 21;
 const FREE_PART: usize = 1 << 19;
 /// A polynomial is fitted to at least this many values for each of its terms.
 const VALUES_PER_TERM: usize = 2;
-/// The bar is this many times the standard error of the mean of the sets.
+/// The bar joins three errors. These numbers were chosen from many functions
+/// with a known average. See `Search::answers`.
 ///
-/// For sets with a normal spread, 3.5 would hold in 99 % of the cases. But the
-/// means of even points have rare large errors, and the search stops at a round
-/// that looks good. This number was chosen from many functions with a known
-/// average.
-const WIDTH: f64 = 7.0;
+/// The first one is this many times the standard error of the mean of the sets.
+/// For sets with a normal spread, 3.5 alone would hold in 99 % of the cases. But
+/// the means of even points have rare large errors, and the search stops at a
+/// round that looks good.
+const SPREAD: f64 = 6.0;
+/// The second one is this many times the error that random points would have for
+/// what the polynomials leave. All the sets can miss the same small corner, and
+/// then they agree on a wrong answer.
+const LEFT: f64 = 3.0;
+/// With more evaluations than this, there are fewer and fewer such corners.
+const FEW: f64 = 1024.0;
+/// The third one is the weight of this many of the free points of a set. When a
+/// shape has several parts, the number of points in each part is a whole number.
+const FREE_STEP: f64 = 2.0;
 /// A stream of the seed that nothing else uses.
 const STREAM: u64 = 3 << 61;
 
@@ -94,7 +104,12 @@ pub struct Average {
     pub error: f64,
     /// How many times the function was evaluated.
     pub evaluations: usize,
-    /// Tells if the error bar is as small as the goal.
+    /// Tells if the error bar is as small as the goal, and if there were enough
+    /// evaluations for the smallest detail.
+    ///
+    /// If not, there are two possible reasons. The search was not allowed more
+    /// evaluations, or more of them would not help: then the error comes from
+    /// the free points, and there are no more of these.
     pub reached: bool,
     /// A detail that takes a smaller share of the shape than this could be
     /// missed, and the error bar does not know about it.
@@ -107,8 +122,8 @@ pub struct Average {
 pub enum AverageError {
     /// The shape has no interior.
     NoInterior(ShapeError),
-    /// A number of the goal is not possible.
-    InvalidGoal,
+    /// A number of the goal is not possible. The text tells which one.
+    InvalidGoal(&'static str),
     /// The function gave a value that is infinite or not a number.
     NotFinite,
     /// The function did not give one value for each point.
@@ -124,10 +139,7 @@ impl fmt::Display for AverageError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NoInterior(error) => error.fmt(f),
-            Self::InvalidGoal => f.write_str(
-                "the errors must be 0 or more, and one of them more than 0. The smallest detail \
-                 must be more than 0 and at most 1. There must be at least 256 evaluations",
-            ),
+            Self::InvalidGoal(reason) => f.write_str(reason),
             Self::NotFinite => {
                 f.write_str("the function gave a value that is infinite or not a number")
             }
@@ -186,19 +198,24 @@ pub fn average_many<const D: usize, E: From<AverageError>>(
         search.evaluate(&mut function)?;
         let evaluations = SETS * search.count;
         let (value, error, is_free) = loop {
-            let answers = search.answers(free);
-            let [error, free_error] = [answers.error, answers.free_error].map(|e| WIDTH * e);
-            let target = goal.absolute.max(goal.relative * answers.value.abs());
+            let Answers {
+                value,
+                error,
+                free_error,
+            } = search.answers(free);
+            let target = goal.absolute.max(goal.relative * value.abs());
             // Half of the error, or more, can come from the free points. More
             // evaluations do not help then. More free points do.
             let is_free = free_error > error / 2.0;
             if error <= target || !is_free || free >= MOST_FREE {
-                break (answers.value, error, is_free);
+                break (value, error, is_free);
             }
             free *= 4;
         };
-        let reached = error <= goal.absolute.max(goal.relative * value.abs());
-        let is_done = evaluations >= fewest && (reached || is_free);
+        let is_enough = evaluations >= fewest;
+        let is_precise = error <= goal.absolute.max(goal.relative * value.abs());
+        let reached = is_enough && is_precise;
+        let is_done = is_enough && (is_precise || is_free);
         if is_done || 2 * evaluations > goal.most_evaluations {
             return Ok(Average {
                 value,
@@ -212,40 +229,22 @@ pub fn average_many<const D: usize, E: From<AverageError>>(
     }
 }
 
-/// Every round of a search with this many evaluations at most, to choose
-/// `WIDTH`: evaluations, value, standard error.
-#[doc(hidden)]
-pub fn average_rounds<const D: usize>(
-    shape: &(impl Shape<D> + ?Sized),
-    part: Part,
-    function: impl Fn([f64; D]) -> f64 + Sync,
-    (seed, most_evaluations, free): (u64, usize, usize),
-) -> Result<Vec<(usize, f64, f64)>, AverageError> {
-    let mut search = Search::new(shape, part, seed)?;
-    let mut rounds = Vec::new();
-    while SETS * search.count <= most_evaluations {
-        search.evaluate(&mut |points: &[[f64; D]]| {
-            Ok::<_, AverageError>(points.iter().map(|p| function(*p)).collect())
-        })?;
-        let answers = search.answers(free);
-        rounds.push((SETS * search.count, answers.value, answers.error));
-        search.count *= 2;
-    }
-    Ok(rounds)
-}
-
 /// Returns the fewest evaluations for the smallest detail.
 fn check(goal: &Goal) -> Result<usize, AverageError> {
     let errors = [goal.relative, goal.absolute];
     let detail = goal.smallest_detail;
-    if errors.iter().any(|e| !e.is_finite() || *e < 0.0)
-        || errors == [0.0; 2]
-        || !(detail > 0.0 && detail <= 1.0)
-        || goal.most_evaluations < SETS * FIRST
-    {
-        return Err(AverageError::InvalidGoal);
-    }
-    Ok((MISS / detail) as usize)
+    let reason = if errors.iter().any(|e| !e.is_finite() || *e < 0.0) {
+        "the errors must be finite, and 0 or more"
+    } else if errors == [0.0; 2] {
+        "one of the two errors must be more than 0"
+    } else if !(detail > 0.0 && detail <= 1.0) {
+        "the smallest detail must be more than 0, and at most 1"
+    } else if goal.most_evaluations < SETS * FIRST {
+        "the most evaluations must be 256 or more"
+    } else {
+        return Ok((MISS / detail).ceil() as usize);
+    };
+    Err(AverageError::InvalidGoal(reason))
 }
 
 /// The logarithm of 100: n points all miss a share s of the shape with a chance
@@ -268,9 +267,9 @@ struct Search<'a, const D: usize, S: ?Sized> {
     values: [Vec<f64>; SETS],
     basis: Option<Basis<D>>,
     fits: Vec<Fit>,
-    /// The factors of the polynomial for each set. They are empty when they
-    /// must be computed again.
-    factors: Vec<Vec<f64>>,
+    /// The polynomial for each set. They are empty when they must be computed
+    /// again.
+    polynomials: Polynomials,
     /// The averages of the functions of the basis, for each set, and from how
     /// many free points.
     means: (usize, Vec<Vec<f64>>),
@@ -278,8 +277,7 @@ struct Search<'a, const D: usize, S: ?Sized> {
 
 struct Answers {
     value: f64,
-    /// The standard error of the value, and the part of it that comes from the
-    /// free points.
+    /// The error bar, and the part of it that comes from the free points.
     error: f64,
     free_error: f64,
 }
@@ -300,7 +298,7 @@ impl<'a, const D: usize, S: Shape<D> + ?Sized> Search<'a, D, S> {
             values: std::array::from_fn(|_| Vec::new()),
             basis: None,
             fits: Vec::new(),
-            factors: Vec::new(),
+            polynomials: Polynomials::default(),
             means: (0, Vec::new()),
         })
     }
@@ -354,7 +352,7 @@ impl<'a, const D: usize, S: Shape<D> + ?Sized> Search<'a, D, S> {
             first = 0;
         }
         if first == 0 || self.fits.iter().any(Fit::wants_more) {
-            self.factors.clear();
+            self.polynomials.factors.clear();
         }
         if let Some(basis) = &self.basis {
             let sets = self.points.par_iter().zip(&self.values);
@@ -386,10 +384,13 @@ impl<'a, const D: usize, S: Shape<D> + ?Sized> Search<'a, D, S> {
             self.means = (free, means.collect());
         }
         let means = &self.means.1;
-        if self.factors.is_empty() {
-            self.factors = fit::fit_others(&self.fits, basis.terms_by_degree());
+        if self.polynomials.factors.is_empty() {
+            self.polynomials = fit::fit_others(&self.fits, basis.terms_by_degree());
         }
-        let fitted = &self.factors;
+        let Polynomials {
+            factors: fitted,
+            left,
+        } = &self.polynomials;
         let answer = |set: usize| {
             let (fit, factors) = (&self.fits[set], &fitted[set]);
             fit.mean_left(factors) + dot(factors, &means[set])
@@ -397,11 +398,17 @@ impl<'a, const D: usize, S: Shape<D> + ?Sized> Search<'a, D, S> {
         let answers: Vec<_> = (0..SETS).map(answer).collect();
         let free_part = |set: usize| dot(&fitted[0], &means[set]);
         let free_parts: Vec<_> = (0..SETS).map(free_part).collect();
-        let (value, error) = mean_and_error(&answers);
+        let (value, spread) = mean_and_error(&answers);
+        let evaluations = self.fits.iter().map(Fit::points).sum::<usize>() as f64;
+        let as_random = (left / evaluations * (FEW / evaluations).min(1.0)).sqrt();
+        // The first function of the basis is constant. The squares of the other
+        // factors give how much the polynomial changes over the shape.
+        let changes = fitted[0].iter().skip(1).map(|f| f * f).sum::<f64>().sqrt();
+        let free_step = FREE_STEP * changes / free as f64;
         Answers {
             value,
-            error,
-            free_error: mean_and_error(&free_parts).1,
+            error: (SPREAD * spread).hypot(LEFT * as_random).hypot(free_step),
+            free_error: (SPREAD * mean_and_error(&free_parts).1).hypot(free_step),
         }
     }
 }

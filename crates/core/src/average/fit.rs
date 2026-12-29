@@ -38,6 +38,10 @@ impl Fit {
         }
     }
 
+    pub(crate) fn points(&self) -> usize {
+        self.points
+    }
+
     /// Tells if more points can still change the polynomials.
     pub(crate) fn wants_more(&self) -> bool {
         self.fitted < MOST_POINTS
@@ -83,10 +87,23 @@ impl Fit {
     }
 }
 
-/// For each set, returns the factors of the best polynomial for all the other
-/// sets. All the sets use the same degree: the one that leaves the least at the
-/// points that the polynomials did not see.
-pub(crate) fn fit_others(fits: &[Fit], by_degree: &[usize]) -> Vec<Vec<f64>> {
+/// The polynomials for all the sets.
+#[derive(Default)]
+pub(crate) struct Polynomials {
+    /// The factors for each set, from the values of the other sets.
+    pub(crate) factors: Vec<Vec<f64>>,
+    /// The mean over the shape of the square of what they leave, about.
+    pub(crate) left: f64,
+}
+
+/// For each set, finds the best polynomial for all the other sets. All the sets
+/// use the same degree: the one that leaves the least.
+///
+/// What is left has two parts. One is seen at the points that the polynomials
+/// did not use. The other is how much the polynomials differ from each other
+/// over the whole shape. In a corner where no point fell, they can be far from
+/// the function. The first part does not see this, but the second one does.
+pub(crate) fn fit_others(fits: &[Fit], by_degree: &[usize]) -> Polynomials {
     let candidates: Vec<Vec<(f64, Vec<f64>)>> = (0..fits.len())
         .into_par_iter()
         .map(|set| {
@@ -119,14 +136,44 @@ pub(crate) fn fit_others(fits: &[Fit], by_degree: &[usize]) -> Vec<Vec<f64>> {
                 .collect()
         })
         .collect();
-    let left = |degree: usize| -> f64 { candidates.iter().map(|set| set[degree].0).sum() };
-    let best = (0..by_degree.len())
-        .min_by(|a, b| left(*a).total_cmp(&left(*b)))
-        .unwrap_or(0);
-    candidates
-        .into_iter()
-        .map(|mut set| set.swap_remove(best).1)
-        .collect()
+    let points: usize = fits.iter().map(|fit| fit.fitted).sum();
+    let left = |degree: usize| {
+        let squares: f64 = candidates.iter().map(|set| set[degree].0).sum();
+        let factors: Vec<_> = candidates
+            .iter()
+            .map(|set| set[degree].1.as_slice())
+            .collect();
+        squares.max(0.0) / points as f64 + difference(&factors)
+    };
+    let (left, best) = (0..by_degree.len())
+        .map(|degree| (left(degree), degree))
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .unwrap_or_default();
+    Polynomials {
+        factors: candidates
+            .into_iter()
+            .map(|mut set| set.swap_remove(best).1)
+            .collect(),
+        left,
+    }
+}
+
+/// How much the polynomials change by chance: the mean over the shape of the
+/// square. Each one leaves out one set, so this is the jackknife.
+///
+/// The functions of the basis are at right angles, so the squares of the
+/// factors can be added.
+fn difference(polynomials: &[&[f64]]) -> f64 {
+    let n = polynomials.len() as f64;
+    let terms = polynomials.iter().map(|p| p.len()).min().unwrap_or(0);
+    let squares: f64 = (0..terms)
+        .map(|term| {
+            let mean = polynomials.iter().map(|p| p[term]).sum::<f64>() / n;
+            let square = |p: &&[f64]| (p[term] - mean) * (p[term] - mean);
+            polynomials.iter().map(square).sum::<f64>()
+        })
+        .sum();
+    squares * (n - 1.0) / n
 }
 
 /// Splits a symmetric matrix into a triangle times itself, in place. Returns

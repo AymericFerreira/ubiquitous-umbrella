@@ -77,8 +77,14 @@ def test_errors():
         average(lambda p: p, ball)
     with pytest.raises(ValueError, match="not a number"):
         average(lambda p: np.full(len(p), np.nan), ball)
-    with pytest.raises(ValueError, match="errors must be 0 or more"):
+    with pytest.raises(ValueError, match="one of the two errors must be more than 0"):
         average(lambda p: 1, ball, error=0)
+    with pytest.raises(ValueError, match="smallest detail"):
+        average(lambda p: 1, ball, smallest_detail=2)
+    with pytest.raises(TypeError, match="not complex"):
+        average(lambda p: 1j * p[:, 0], ball)
+    with pytest.raises(TypeError, match="must be a shape, not list"):
+        average(lambda p: 1, [ball])
     with pytest.raises(ValueError, match="where"):
         average(lambda p: 1, ball, "inside")
     with pytest.raises(ValueError, match="not closed"):
