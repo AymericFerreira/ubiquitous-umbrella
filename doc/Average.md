@@ -178,6 +178,12 @@ The free points have an error too, and we add it as well.
 We tested the bar on 12 360 runs with a known answer: smooth functions, bends and jumps, on 14 kinds of shapes and on 300 thin boxes and rectangles.
 It was wrong in 9 of them.
 
+Some functions are harder.
+The worst that we found is a sharp bend on the thin sides of a sheet: the bar was wrong in 18 of 200 runs.
+For a slow wave along a cone, it was wrong in 3% of the runs.
+In nearly all of these runs, the answer was still as precise as we asked: only the bar was too small.
+If the bar matters a lot to you, ask for a smaller error than you need.
+
 If the error bar is too large, the number of points doubles, and all starts again.
 The old points are kept.
 
